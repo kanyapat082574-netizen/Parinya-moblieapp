@@ -1,0 +1,98 @@
+/* Layout: Mobile-first
+   - มือถือ: topbar บน + bottom nav (Member) / drawer (Admin)
+   - ≥768px: bottom nav เปลี่ยนเป็น sidebar ซ้าย
+   - ≥1024px: Admin drawer เป็น sidebar ถาวร */
+
+.demo-banner {
+  background: #1f2937; color: #fff; font-size: var(--fs-sm);
+  padding: 6px var(--sp-4); text-align: center;
+}
+.demo-banner strong { color: #fcd34d; }
+
+.topbar {
+  position: sticky; top: 32px; z-index: 30;
+  display: flex; align-items: center; gap: var(--sp-2);
+  min-height: var(--topbar-h);
+  padding: 0 var(--sp-3);
+  background: var(--c-primary); color: #fff;
+  box-shadow: var(--shadow);
+}
+.topbar h1 { flex: 1; margin: 0; font-size: var(--fs-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-btn {
+  position: relative;
+  min-width: var(--tap); min-height: var(--tap);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: inherit; border: 0; border-radius: var(--radius-sm);
+  cursor: pointer; text-decoration: none; font-size: 1.25rem;
+}
+.icon-btn:hover { background: rgba(255,255,255,.15); }
+.badge-count {
+  position: absolute; top: 4px; right: 2px; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 10px; background: #f59e0b; color: #1f2937; font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.main {
+  padding: var(--sp-4);
+  padding-bottom: calc(var(--bottomnav-h) + var(--sp-5));
+  max-width: 960px; margin: 0 auto;
+}
+.shell-admin .main { padding-bottom: var(--sp-6); }
+
+/* Bottom nav (Member) */
+.bottomnav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  height: var(--bottomnav-h);
+  background: var(--c-surface); border-top: 1px solid var(--c-border);
+}
+.bottomnav a {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  text-decoration: none; color: var(--c-muted); font-size: 0.75rem; min-height: var(--tap);
+}
+.bottomnav a .ico { font-size: 1.35rem; line-height: 1; }
+.bottomnav a[aria-current="page"] { color: var(--c-primary-dark); font-weight: 700; box-shadow: inset 0 3px 0 var(--c-primary); }
+
+/* Admin drawer */
+.drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40; display: none; }
+.drawer {
+  position: fixed; top: 0; bottom: 0; left: 0; width: min(82vw, 300px); z-index: 50;
+  background: var(--c-surface); transform: translateX(-100%); transition: transform .2s;
+  display: flex; flex-direction: column; overflow-y: auto;
+}
+.shell-admin.drawer-open .drawer { transform: none; }
+.shell-admin.drawer-open .drawer-overlay { display: block; }
+.drawer-head { padding: var(--sp-4); background: var(--c-primary); color: #fff; }
+.drawer nav a, .drawer nav button {
+  display: flex; align-items: center; gap: var(--sp-3); width: 100%; text-align: left;
+  min-height: var(--tap); padding: 0 var(--sp-4);
+  color: var(--c-text); text-decoration: none; background: none; border: 0; cursor: pointer;
+  border-left: 4px solid transparent;
+}
+.drawer nav a:hover, .drawer nav button:hover { background: var(--c-bg); }
+.drawer nav a[aria-current="page"] { border-left-color: var(--c-primary); background: var(--c-primary-soft); font-weight: 700; }
+.hide-desktop { display: inline-flex; }
+
+/* แท็บเล็ต: bottom nav → sidebar ซ้าย */
+@media (min-width: 768px) {
+  .main { padding: var(--sp-5); }
+  .shell-member .bottomnav {
+    top: calc(var(--topbar-h) + 32px); bottom: 0; right: auto; width: var(--sidebar-w);
+    grid-template-columns: 1fr; grid-auto-rows: 56px; height: auto; align-content: start;
+    border-top: 0; border-right: 1px solid var(--c-border); padding-top: var(--sp-3);
+  }
+  .shell-member .bottomnav a { flex-direction: row; justify-content: flex-start; gap: var(--sp-3); padding: 0 var(--sp-5); font-size: var(--fs-md); }
+  .shell-member .bottomnav a[aria-current="page"] { box-shadow: inset 4px 0 0 var(--c-primary); background: var(--c-primary-soft); }
+  .shell-member .main { margin-left: var(--sidebar-w); max-width: none; padding-bottom: var(--sp-6); }
+  .shell-member .main > .page { max-width: 880px; margin: 0 auto; }
+}
+
+/* เดสก์ท็อป: Admin sidebar ถาวร */
+@media (min-width: 1024px) {
+  .hide-desktop { display: none !important; }
+  .shell-admin .drawer { transform: none; top: calc(var(--topbar-h) + 32px); width: var(--sidebar-w); border-right: 1px solid var(--c-border); }
+  .shell-admin .drawer-head { display: none; }
+  .shell-admin .drawer-overlay { display: none !important; }
+  .shell-admin .main { margin-left: var(--sidebar-w); max-width: none; }
+  .shell-admin .main > .page { max-width: 1040px; margin: 0 auto; }
+}

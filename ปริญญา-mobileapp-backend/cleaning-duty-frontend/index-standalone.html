@@ -1,0 +1,2157 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f766e">
+  <title>ระบบจัดวางตารางเวรทำความสะอาด (ต้นแบบ Frontend)</title>
+  <style>
+/* Design tokens: สี ระยะห่าง ขนาดตัวอักษร ทั้งหมดอยู่ที่นี่ที่เดียว แก้ธีมได้จากไฟล์นี้ */
+:root {
+  --c-primary: #0f766e;
+  --c-primary-dark: #115e59;
+  --c-primary-soft: #ccfbf1;
+  --c-bg: #f3f6f6;
+  --c-surface: #ffffff;
+  --c-text: #1f2937;
+  --c-muted: #55616b;
+  --c-border: #d3dcdf;
+
+  --c-ok: #166534;     --c-ok-bg: #dcfce7;
+  --c-warn: #8a4b08;   --c-warn-bg: #fef3c7;
+  --c-bad: #b42318;    --c-bad-bg: #fee4e2;
+  --c-info: #1d4ed8;   --c-info-bg: #dbeafe;
+  --c-neutral: #424b55; --c-neutral-bg: #e8ecee;
+
+  --font: "Noto Sans Thai", "Sarabun", "Leelawadee UI", "Thonburi", "Tahoma", system-ui, sans-serif;
+
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px;
+  --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 3px rgba(16, 24, 40, .12), 0 1px 2px rgba(16, 24, 40, .08);
+  --tap: 44px;            /* ขนาดพื้นที่แตะขั้นต่ำ */
+  --topbar-h: 56px;
+  --bottomnav-h: 64px;
+  --sidebar-w: 232px;
+}
+
+</style>
+  <style>
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  color: var(--c-text);
+  background: var(--c-bg);
+  min-height: 100vh;
+}
+h1, h2, h3 { line-height: 1.3; margin: 0 0 var(--sp-3); }
+h1 { font-size: var(--fs-xl); }
+h2 { font-size: var(--fs-lg); }
+h3 { font-size: var(--fs-md); }
+p { margin: 0 0 var(--sp-3); }
+a { color: var(--c-primary-dark); }
+ul { margin: 0; padding-left: 1.2em; }
+img { max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+hr { border: 0; border-top: 1px solid var(--c-border); margin: var(--sp-4) 0; }
+.muted { color: var(--c-muted); }
+.small { font-size: var(--fs-sm); }
+.center { text-align: center; }
+.stack > * + * { margin-top: var(--sp-3); }
+.stack-lg > * + * { margin-top: var(--sp-5); }
+.row { display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.grow { flex: 1 1 auto; }
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.skip-link {
+  position: absolute; left: -999px; top: 0; background: var(--c-primary-dark); color: #fff;
+  padding: var(--sp-2) var(--sp-4); z-index: 1000;
+}
+.skip-link:focus { left: 0; }
+
+/* โฟกัสที่เห็นชัดสำหรับผู้ใช้คีย์บอร์ด */
+:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+</style>
+  <style>
+/* Layout: Mobile-first
+   - มือถือ: topbar บน + bottom nav (Member) / drawer (Admin)
+   - ≥768px: bottom nav เปลี่ยนเป็น sidebar ซ้าย
+   - ≥1024px: Admin drawer เป็น sidebar ถาวร */
+
+.demo-banner {
+  background: #1f2937; color: #fff; font-size: var(--fs-sm);
+  padding: 6px var(--sp-4); text-align: center;
+}
+.demo-banner strong { color: #fcd34d; }
+
+.topbar {
+  position: sticky; top: 32px; z-index: 30;
+  display: flex; align-items: center; gap: var(--sp-2);
+  min-height: var(--topbar-h);
+  padding: 0 var(--sp-3);
+  background: var(--c-primary); color: #fff;
+  box-shadow: var(--shadow);
+}
+.topbar h1 { flex: 1; margin: 0; font-size: var(--fs-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-btn {
+  position: relative;
+  min-width: var(--tap); min-height: var(--tap);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: inherit; border: 0; border-radius: var(--radius-sm);
+  cursor: pointer; text-decoration: none; font-size: 1.25rem;
+}
+.icon-btn:hover { background: rgba(255,255,255,.15); }
+.badge-count {
+  position: absolute; top: 4px; right: 2px; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 10px; background: #f59e0b; color: #1f2937; font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.main {
+  padding: var(--sp-4);
+  padding-bottom: calc(var(--bottomnav-h) + var(--sp-5));
+  max-width: 960px; margin: 0 auto;
+}
+.shell-admin .main { padding-bottom: var(--sp-6); }
+
+/* Bottom nav (Member) */
+.bottomnav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  height: var(--bottomnav-h);
+  background: var(--c-surface); border-top: 1px solid var(--c-border);
+}
+.bottomnav a {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  text-decoration: none; color: var(--c-muted); font-size: 0.75rem; min-height: var(--tap);
+}
+.bottomnav a .ico { font-size: 1.35rem; line-height: 1; }
+.bottomnav a[aria-current="page"] { color: var(--c-primary-dark); font-weight: 700; box-shadow: inset 0 3px 0 var(--c-primary); }
+
+/* Admin drawer */
+.drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40; display: none; }
+.drawer {
+  position: fixed; top: 0; bottom: 0; left: 0; width: min(82vw, 300px); z-index: 50;
+  background: var(--c-surface); transform: translateX(-100%); transition: transform .2s;
+  display: flex; flex-direction: column; overflow-y: auto;
+}
+.shell-admin.drawer-open .drawer { transform: none; }
+.shell-admin.drawer-open .drawer-overlay { display: block; }
+.drawer-head { padding: var(--sp-4); background: var(--c-primary); color: #fff; }
+.drawer nav a, .drawer nav button {
+  display: flex; align-items: center; gap: var(--sp-3); width: 100%; text-align: left;
+  min-height: var(--tap); padding: 0 var(--sp-4);
+  color: var(--c-text); text-decoration: none; background: none; border: 0; cursor: pointer;
+  border-left: 4px solid transparent;
+}
+.drawer nav a:hover, .drawer nav button:hover { background: var(--c-bg); }
+.drawer nav a[aria-current="page"] { border-left-color: var(--c-primary); background: var(--c-primary-soft); font-weight: 700; }
+.hide-desktop { display: inline-flex; }
+
+/* แท็บเล็ต: bottom nav → sidebar ซ้าย */
+@media (min-width: 768px) {
+  .main { padding: var(--sp-5); }
+  .shell-member .bottomnav {
+    top: calc(var(--topbar-h) + 32px); bottom: 0; right: auto; width: var(--sidebar-w);
+    grid-template-columns: 1fr; grid-auto-rows: 56px; height: auto; align-content: start;
+    border-top: 0; border-right: 1px solid var(--c-border); padding-top: var(--sp-3);
+  }
+  .shell-member .bottomnav a { flex-direction: row; justify-content: flex-start; gap: var(--sp-3); padding: 0 var(--sp-5); font-size: var(--fs-md); }
+  .shell-member .bottomnav a[aria-current="page"] { box-shadow: inset 4px 0 0 var(--c-primary); background: var(--c-primary-soft); }
+  .shell-member .main { margin-left: var(--sidebar-w); max-width: none; padding-bottom: var(--sp-6); }
+  .shell-member .main > .page { max-width: 880px; margin: 0 auto; }
+}
+
+/* เดสก์ท็อป: Admin sidebar ถาวร */
+@media (min-width: 1024px) {
+  .hide-desktop { display: none !important; }
+  .shell-admin .drawer { transform: none; top: calc(var(--topbar-h) + 32px); width: var(--sidebar-w); border-right: 1px solid var(--c-border); }
+  .shell-admin .drawer-head { display: none; }
+  .shell-admin .drawer-overlay { display: none !important; }
+  .shell-admin .main { margin-left: var(--sidebar-w); max-width: none; }
+  .shell-admin .main > .page { max-width: 1040px; margin: 0 auto; }
+}
+
+</style>
+  <style>
+/* Components: ปุ่ม การ์ด ฟอร์ม badge modal toast ตาราง */
+
+.demo-banner { height: 32px; line-height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; position: sticky; top: 0; z-index: 31; }
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  min-height: var(--tap); padding: 0 var(--sp-4);
+  border-radius: var(--radius-sm); border: 2px solid var(--c-primary);
+  background: var(--c-primary); color: #fff; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.btn:hover { background: var(--c-primary-dark); border-color: var(--c-primary-dark); }
+.btn.secondary { background: var(--c-surface); color: var(--c-primary-dark); }
+.btn.secondary:hover { background: var(--c-primary-soft); }
+.btn.danger { background: var(--c-bad); border-color: var(--c-bad); }
+.btn.danger.secondary { background: var(--c-surface); color: var(--c-bad); }
+.btn.block { display: flex; width: 100%; }
+.btn.small { min-height: 36px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+.btn[disabled], .btn[aria-disabled="true"] {
+  background: var(--c-neutral-bg); border-color: var(--c-neutral-bg); color: #6b7580; cursor: not-allowed;
+}
+.btn-group { display: flex; flex-direction: column; gap: var(--sp-2); }
+.btn-group.inline { flex-direction: row; flex-wrap: wrap; }
+.btn-group.inline .btn { flex: 1 1 140px; }
+
+/* ---------- Cards ---------- */
+.card {
+  background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius);
+  padding: var(--sp-4); box-shadow: var(--shadow);
+}
+.card.highlight { border-left: 6px solid var(--c-primary); }
+.card h2, .card h3 { margin-bottom: var(--sp-2); }
+.card-link { display: block; color: inherit; text-decoration: none; }
+.card-link:hover { border-color: var(--c-primary); }
+.grid { display: grid; gap: var(--sp-3); }
+.grid.cols-2 { grid-template-columns: 1fr 1fr; }
+@media (min-width: 768px) {
+  .grid.auto { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+}
+.grid.cols-4 { grid-template-columns: 1fr 1fr; }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px var(--sp-3); margin: 0; }
+.kv dt { color: var(--c-muted); }
+.kv dd { margin: 0; }
+
+/* ---------- Status badge (ข้อความ + ไอคอน ไม่ใช้สีอย่างเดียว) ---------- */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  padding: 2px 10px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 600;
+}
+.badge.ok { background: var(--c-ok-bg); color: var(--c-ok); }
+.badge.warn { background: var(--c-warn-bg); color: var(--c-warn); }
+.badge.bad { background: var(--c-bad-bg); color: var(--c-bad); }
+.badge.info { background: var(--c-info-bg); color: var(--c-info); }
+.badge.neutral { background: var(--c-neutral-bg); color: var(--c-neutral); }
+
+/* ---------- Forms ---------- */
+.field { margin-bottom: var(--sp-4); }
+.field > label, .field > .label, fieldset legend { display: block; font-weight: 600; margin-bottom: 4px; padding: 0; }
+.field .req { color: var(--c-bad); }
+.hint { color: var(--c-muted); font-size: var(--fs-sm); margin: 2px 0 0; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+input[type="text"], input[type="password"], input[type="email"], input[type="number"],
+input[type="date"], input[type="search"], select, textarea {
+  width: 100%; min-height: var(--tap); padding: 8px 12px;
+  border: 2px solid var(--c-border); border-radius: var(--radius-sm); background: #fff;
+}
+textarea { min-height: 96px; resize: vertical; }
+input:focus, select:focus, textarea:focus { border-color: var(--c-primary); }
+[aria-invalid="true"] { border-color: var(--c-bad) !important; }
+.field-error { color: var(--c-bad); font-size: var(--fs-sm); font-weight: 600; margin-top: 4px; }
+.field-error::before { content: "⚠ "; }
+.choice {
+  display: flex; align-items: flex-start; gap: var(--sp-3); min-height: var(--tap);
+  padding: var(--sp-3); border: 2px solid var(--c-border); border-radius: var(--radius-sm);
+  background: #fff; cursor: pointer; margin-bottom: var(--sp-2);
+}
+.choice:has(input:checked) { border-color: var(--c-primary); background: var(--c-primary-soft); }
+.choice input { width: 20px; height: 20px; margin-top: 3px; flex: none; accent-color: var(--c-primary); }
+.choice.inline { display: inline-flex; margin-right: var(--sp-2); }
+.form-alert { padding: var(--sp-3); border-radius: var(--radius-sm); background: var(--c-bad-bg); color: var(--c-bad); font-weight: 600; margin-bottom: var(--sp-4); }
+
+/* ---------- Segmented control / tabs ---------- */
+.seg { display: flex; gap: 4px; padding: 4px; background: var(--c-neutral-bg); border-radius: var(--radius-sm); margin-bottom: var(--sp-3); overflow-x: auto; }
+.seg button {
+  flex: 1 0 auto; min-height: 40px; padding: 0 var(--sp-3); border: 0; border-radius: 6px;
+  background: transparent; color: var(--c-neutral); font-weight: 600; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--c-surface); color: var(--c-primary-dark); box-shadow: var(--shadow); }
+
+/* ---------- Notice / empty state ---------- */
+.notice { padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-sm); border: 1px solid; margin-bottom: var(--sp-4); font-size: var(--fs-sm); }
+.notice.info { background: var(--c-info-bg); border-color: #93c5fd; color: #1e3a8a; }
+.notice.warn { background: var(--c-warn-bg); border-color: #f5c36b; color: var(--c-warn); }
+.empty { text-align: center; padding: var(--sp-6) var(--sp-4); color: var(--c-muted); }
+.empty .ico { font-size: 2.5rem; display: block; margin-bottom: var(--sp-2); }
+
+/* ---------- Modal ---------- */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 100; background: rgba(15, 23, 42, .55);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.modal {
+  background: var(--c-surface); width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+  border-radius: var(--radius) var(--radius) 0 0; padding: var(--sp-5);
+}
+.modal h2 { margin-bottom: var(--sp-3); }
+.modal .actions { display: flex; flex-direction: column-reverse; gap: var(--sp-2); margin-top: var(--sp-5); }
+@media (min-width: 600px) {
+  .modal-backdrop { align-items: center; }
+  .modal { border-radius: var(--radius); }
+  .modal .actions { flex-direction: row; justify-content: flex-end; }
+}
+
+/* ---------- Toast ---------- */
+.toast-region { position: fixed; left: 0; right: 0; bottom: calc(var(--bottomnav-h) + 12px); z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.toast { background: #1f2937; color: #fff; padding: 10px 16px; border-radius: var(--radius-sm); max-width: 90vw; box-shadow: var(--shadow); }
+
+/* ---------- Responsive table → การ์ดบนมือถือ ---------- */
+.rtable { width: 100%; border-collapse: collapse; }
+.rtable th, .rtable td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--c-border); }
+.rtable th { background: var(--c-bg); font-size: var(--fs-sm); }
+@media (max-width: 767px) {
+  .rtable thead { display: none; }
+  .rtable, .rtable tbody, .rtable tr, .rtable td { display: block; width: 100%; }
+  .rtable tr { border: 1px solid var(--c-border); border-radius: var(--radius-sm); margin-bottom: var(--sp-2); padding: var(--sp-2); background: #fff; }
+  .rtable td { border: 0; padding: 2px 4px; }
+  .rtable td::before { content: attr(data-label) ": "; color: var(--c-muted); font-size: var(--fs-sm); }
+}
+
+/* กันเนื้อหาดัน layout จนเลื่อนแนวนอนบนจอแคบ (เช่น input[type=date] ใน grid 2 คอลัมน์) */
+.grid > * { min-width: 0; }
+input[type="date"] { min-width: 0; -webkit-appearance: none; appearance: none; }
+
+/* ปุ่มแบบ <label> ที่ครอบ input[type=file]: ให้กรอบโฟกัสแสดงเมื่อใช้คีย์บอร์ด */
+label.btn { position: relative; }
+label.btn:focus-within { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+</style>
+  <style>
+/* สไตล์เฉพาะหน้าจอ */
+
+/* Login */
+.auth-wrap { min-height: calc(100vh - 32px); display: flex; align-items: center; justify-content: center; padding: var(--sp-4); }
+.auth-card { width: 100%; max-width: 420px; }
+.logo { width: 72px; height: 72px; border-radius: 20px; margin: 0 auto var(--sp-3); background: var(--c-primary); color: #fff; font-size: 2.2rem; display: flex; align-items: center; justify-content: center; }
+
+/* Dashboard */
+.hero-duty h2 { font-size: var(--fs-xl); }
+.stat { text-align: center; }
+.stat .num { display: block; font-size: var(--fs-2xl); font-weight: 700; color: var(--c-primary-dark); }
+.stat.link { display: block; color: inherit; text-decoration: none; }
+.todo-list { list-style: none; padding: 0; margin: 0; }
+.todo-list li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-border); }
+.todo-list li:last-child { border-bottom: 0; }
+.todo-list a { display: flex; justify-content: space-between; gap: var(--sp-2); text-decoration: none; color: inherit; min-height: 36px; align-items: center; }
+
+/* Schedule list + calendar */
+.date-head { font-weight: 700; margin: var(--sp-4) 0 var(--sp-2); color: var(--c-primary-dark); }
+.duty-card .time { font-weight: 700; }
+.cal { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cal th { font-size: var(--fs-sm); color: var(--c-muted); padding: 4px 0; }
+.cal td { padding: 2px; }
+.cal button {
+  width: 100%; min-height: 48px; border: 1px solid var(--c-border); border-radius: 8px; background: #fff; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2;
+}
+.cal button.today { border: 2px solid var(--c-primary); font-weight: 700; }
+.cal button[aria-pressed="true"] { background: var(--c-primary-soft); border-color: var(--c-primary-dark); }
+.cal .dot { font-size: 11px; color: var(--c-primary-dark); font-weight: 700; }
+.cal .empty-cell { display: block; min-height: 48px; }
+
+/* Photos */
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
+.photo { position: relative; border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: 4px; background: #fff; font-size: 12px; }
+.photo img { width: 100%; height: 96px; object-fit: cover; border-radius: 6px; display: block; }
+.photo .rm { width: 100%; margin-top: 4px; min-height: 36px; border: 1px solid var(--c-border); background: #fff; border-radius: 6px; cursor: pointer; }
+.photo.err { border-color: var(--c-bad); color: var(--c-bad); }
+.placeholder-img { display: flex; align-items: center; justify-content: center; min-height: 120px; border: 2px dashed var(--c-border); border-radius: var(--radius-sm); background: var(--c-bg); color: var(--c-muted); text-align: center; padding: var(--sp-2); }
+
+/* Credits */
+.balance { text-align: center; padding: var(--sp-5); background: var(--c-primary); color: #fff; border-radius: var(--radius); }
+.balance .num { font-size: 2.6rem; font-weight: 700; line-height: 1.1; display: block; }
+.tx { display: flex; gap: var(--sp-3); padding: var(--sp-3) 0; border-bottom: 1px solid var(--c-border); }
+.tx .amt { min-width: 64px; font-weight: 700; }
+.tx .amt.plus { color: var(--c-ok); }
+.tx .amt.minus { color: var(--c-bad); }
+
+/* Rewards */
+.reward { display: flex; gap: var(--sp-3); }
+.reward .thumb { flex: none; width: 84px; height: 84px; border-radius: var(--radius-sm); background: var(--c-primary-soft); display: flex; align-items: center; justify-content: center; font-size: 2.2rem; }
+.reward .thumb.big { width: 100%; height: 160px; font-size: 4rem; }
+
+/* Notifications */
+.notif { display: flex; gap: var(--sp-3); padding: var(--sp-3); border-bottom: 1px solid var(--c-border); text-decoration: none; color: inherit; min-height: var(--tap); }
+.notif.unread { background: #f0fdfa; font-weight: 600; }
+.notif .dot { flex: none; width: 12px; text-align: center; padding-top: 4px; }
+
+/* Admin: bar chart ง่าย ๆ */
+.bar-row { display: grid; grid-template-columns: 90px 1fr 48px; gap: var(--sp-2); align-items: center; margin: 6px 0; }
+.bar { height: 14px; background: var(--c-neutral-bg); border-radius: 7px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--c-primary); }
+.review-layout { display: grid; gap: var(--sp-3); }
+@media (min-width: 900px) { .review-layout { grid-template-columns: 320px 1fr; align-items: start; } }
+.list-item { display: block; width: 100%; text-align: left; padding: var(--sp-3); background: #fff; border: 2px solid var(--c-border); border-radius: var(--radius-sm); margin-bottom: var(--sp-2); cursor: pointer; }
+.list-item[aria-current="true"] { border-color: var(--c-primary); background: var(--c-primary-soft); }
+
+</style>
+</head>
+<body>
+  <a class="skip-link" href="#main">ข้ามไปยังเนื้อหาหลัก</a>
+  <div id="app"></div>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <noscript><p style="padding:16px">ต้องเปิดใช้งาน JavaScript เพื่อใช้งานต้นแบบนี้</p></noscript>
+
+  <!-- ใช้ <script> ธรรมดา (ไม่ใช้ ES modules) เพื่อให้เปิดไฟล์ด้วยการดับเบิลคลิก (file://) ได้ -->
+  <script>
+/* utils.js — ฟังก์ชันช่วยทั่วไป (ไม่ผูกกับหน้าจอใด) ทุกอย่างอยู่ใน namespace เดียว: window.App */
+(function () {
+  'use strict';
+  var App = window.App = window.App || {};
+
+  /* ป้องกัน XSS: ทุกข้อความที่มาจากผู้ใช้/ข้อมูลต้องผ่าน esc() ก่อนใส่ใน innerHTML */
+  App.esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+
+  /* ---------- วันที่ ---------- */
+  var MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  var MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+  var DAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+  App.MONTHS_FULL = MONTHS_FULL;
+  App.DAYS = DAYS;
+
+  App.pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+  App.ymd = function (d) { return d.getFullYear() + '-' + App.pad(d.getMonth() + 1) + '-' + App.pad(d.getDate()); };
+  App.parseYmd = function (s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
+  App.today = function () { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  App.addDays = function (d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
+  App.daysBetween = function (a, b) { return Math.round((b - a) / 86400000); };
+  App.fmtDate = function (s) {
+    var d = typeof s === 'string' ? App.parseYmd(s) : s;
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  };
+  App.fmtDateLong = function (s) {
+    var d = typeof s === 'string' ? App.parseYmd(s) : s;
+    return 'วัน' + ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'][d.getDay()] + 'ที่ ' + d.getDate() + ' ' + MONTHS_FULL[d.getMonth()] + ' ' + d.getFullYear();
+  };
+  App.fmtDow = function (s) { return DAYS[App.parseYmd(s).getDay()]; };
+  App.fmtBytes = function (b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; };
+
+  /* ---------- Status badge ----------
+     ทุกสถานะมี "ข้อความ + สัญลักษณ์" เสมอ ไม่ใช้สีเพียงอย่างเดียว (เอกสาร Design ข้อ 5.1 / 7.5) */
+  var STATUS = {
+    // ตารางเวร
+    'กำลังจะถึง': ['info', '🗓'], 'รอทำเวร': ['warn', '⏳'], 'กำลังทำ': ['info', '🧹'],
+    'ส่งหลักฐานแล้ว': ['info', '📤'], 'รอตรวจ': ['warn', '🔎'], 'ผ่าน': ['ok', '✓'],
+    'ไม่ผ่าน': ['bad', '✕'], 'ขาดเวร': ['bad', '✕'],
+    // คำขอสลับเวร
+    'รอการตอบรับ': ['warn', '⏳'], 'ยืนยันแล้ว': ['ok', '✓'], 'ปฏิเสธ': ['bad', '✕'],
+    'ยกเลิก': ['neutral', '–'], 'หมดอายุ': ['neutral', '⌛'],
+    // แลกรางวัล
+    'รออนุมัติ': ['warn', '⏳'], 'อนุมัติ': ['ok', '✓'], 'ไม่อนุมัติ': ['bad', '✕'], 'รับรางวัลแล้ว': ['ok', '🎁'],
+    // สมาชิก / พื้นที่
+    'ใช้งาน': ['ok', '●'], 'ปิดใช้งาน': ['neutral', '○']
+  };
+  App.badge = function (status) {
+    var s = STATUS[status] || ['neutral', '•'];
+    return '<span class="badge ' + s[0] + '"><span aria-hidden="true">' + s[1] + '</span> ' + App.esc(status) + '</span>';
+  };
+
+  /* ---------- Event delegation: ปุ่มที่มี data-action จะเรียก App.actions[ชื่อ] ---------- */
+  App.actions = {};
+  App.segHandlers = {};   // ตัวกรองแบบ segmented control: App.segHandlers[ชื่อ] = function (value) {...} (ตัวฟังคลิกอยู่ใน app.js)
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-action]');
+    if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+    var fn = App.actions[el.getAttribute('data-action')];
+    if (fn) { fn(el, e); }
+  });
+
+  /* ---------- Session (เฉพาะสาธิต ไม่ใช่การยืนยันตัวตนจริง) ---------- */
+  App.session = { role: null };
+  try {
+    var saved = sessionStorage.getItem('demo-role');
+    if (saved === 'member' || saved === 'admin') App.session.role = saved;
+  } catch (e) { /* บางสภาพแวดล้อมไม่อนุญาต storage — ใช้ในหน่วยความจำแทน */ }
+  App.setRole = function (role) {
+    App.session.role = role;
+    try { role ? sessionStorage.setItem('demo-role', role) : sessionStorage.removeItem('demo-role'); } catch (e) { /* ignore */ }
+  };
+
+  /* helper: แสดงข้อความ empty state */
+  App.empty = function (icon, text) {
+    return '<div class="empty"><span class="ico" aria-hidden="true">' + icon + '</span>' + App.esc(text) + '</div>';
+  };
+
+  /* helper: segmented control (ตัวกรองแบบแท็บ) */
+  App.seg = function (name, items, current) {
+    return '<div class="seg" role="group" aria-label="ตัวกรอง">' + items.map(function (it) {
+      return '<button type="button" data-seg="' + name + '" data-value="' + App.esc(it[0]) + '" aria-pressed="' + (it[0] === current) + '">' + App.esc(it[1]) + '</button>';
+    }).join('') + '</div>';
+  };
+})();
+
+</script>
+  <script>
+/* data.js — ข้อมูลจำลองทั้งหมด (แทน Database)
+   - วันที่สร้างแบบสัมพัทธ์กับ "วันนี้" เพื่อให้มีเวรที่กำลังจะถึงเสมอเมื่อเปิดทดสอบ
+   - ข้อมูลชุดนี้ "อ่านอย่างเดียว": ไม่มีฟังก์ชันใดเขียนทับ เพื่อไม่ให้เกิดความเข้าใจว่าบันทึกสำเร็จจริง
+   - ตัวเลขเครดิต/ชื่อ/เวลา เป็นตัวอย่างตาม Wireframe ไม่ใช่กติกาที่กำหนดแล้ว */
+(function () {
+  'use strict';
+  var App = window.App;
+  var T = App.today();
+  function d(n) { return App.ymd(App.addDays(T, n)); }
+
+  var members = [
+    { id: 'm1', name: 'สมชาย ใจดี', username: 'somchai', email: 'somchai@example.com', role: 'Member', status: 'ใช้งาน' },
+    { id: 'm2', name: 'สมศรี รักงาน', username: 'somsri', email: 'somsri@example.com', role: 'Member', status: 'ใช้งาน' },
+    { id: 'm3', name: 'วิชัย มั่นคง', username: 'wichai', email: 'wichai@example.com', role: 'Member', status: 'ใช้งาน' },
+    { id: 'm4', name: 'นภา สดใส', username: 'napa', email: 'napa@example.com', role: 'Member', status: 'ใช้งาน' },
+    { id: 'm5', name: 'ประเสริฐ ทองดี', username: 'prasert', email: '', role: 'Member', status: 'ปิดใช้งาน' },
+    { id: 'a1', name: 'ผู้ดูแลระบบ (ตัวอย่าง)', username: 'admin', email: 'admin@example.com', role: 'Admin', status: 'ใช้งาน' }
+  ];
+
+  var zones = [
+    { id: 'z1', name: 'โซน A', desc: 'พื้นที่ส่วนกลาง', status: 'ใช้งาน', inSchedule: true },
+    { id: 'z2', name: 'โซน B', desc: 'ห้องประชุม', status: 'ใช้งาน', inSchedule: true },
+    { id: 'z3', name: 'โซน C', desc: 'ห้องน้ำชั้น 1', status: 'ใช้งาน', inSchedule: false },
+    { id: 'z4', name: 'โซน D', desc: 'โกดังเก็บของ (พักใช้)', status: 'ปิดใช้งาน', inSchedule: false }
+  ];
+
+  var TASKS = { z1: ['กวาดพื้น', 'ถูพื้น', 'เก็บขยะ'], z2: ['เช็ดโต๊ะ', 'จัดเก้าอี้', 'เก็บขยะ'], z3: ['ล้างสุขภัณฑ์', 'ถูพื้น', 'เติมสบู่/กระดาษ'], z4: ['กวาดพื้น'] };
+
+  // สถานะเวร: ดู App.badge ใน utils.js (ชุดเดียวกับเอกสาร Design ข้อ 7.2)
+  var duties = [
+    { id: 'd1', date: d(0), start: '09:00', end: '10:00', zone: 'z1', member: 'm1', status: 'รอทำเวร' },
+    { id: 'd2', date: d(3), start: '13:00', end: '14:00', zone: 'z2', member: 'm1', status: 'กำลังจะถึง' },
+    { id: 'd3', date: d(8), start: '09:00', end: '10:00', zone: 'z3', member: 'm1', status: 'กำลังจะถึง' },
+    { id: 'd4', date: d(-1), start: '09:00', end: '10:00', zone: 'z1', member: 'm1', status: 'รอตรวจ' },
+    { id: 'd5', date: d(-3), start: '13:00', end: '14:00', zone: 'z2', member: 'm1', status: 'ผ่าน' },
+    { id: 'd6', date: d(-6), start: '09:00', end: '10:00', zone: 'z3', member: 'm1', status: 'ขาดเวร' },
+    { id: 'd7', date: d(-9), start: '09:00', end: '10:00', zone: 'z1', member: 'm1', status: 'ไม่ผ่าน' },
+    // เวรของสมาชิกคนอื่น (ใช้เป็นตัวเลือกปลายทางตอนขอสลับเวร)
+    { id: 'd8', date: d(2), start: '09:00', end: '10:00', zone: 'z2', member: 'm2', status: 'กำลังจะถึง' },
+    { id: 'd9', date: d(4), start: '13:00', end: '14:00', zone: 'z1', member: 'm3', status: 'กำลังจะถึง' },
+    { id: 'd10', date: d(5), start: '09:00', end: '10:00', zone: 'z3', member: 'm4', status: 'กำลังจะถึง' },
+    { id: 'd11', date: d(6), start: '13:00', end: '14:00', zone: 'z1', member: 'm2', status: 'กำลังจะถึง' }
+  ];
+
+  var swaps = [
+    { id: 's1', from: 'm2', to: 'm1', fromDuty: 'd8', toDuty: 'd2', status: 'รอการตอบรับ', sent: d(-1), note: 'ติดประชุมนอกสถานที่ ขอสลับนะครับ' },
+    { id: 's2', from: 'm1', to: 'm3', fromDuty: 'd3', toDuty: 'd9', status: 'รอการตอบรับ', sent: d(-2), note: '' },
+    { id: 's3', from: 'm1', to: 'm4', fromDuty: 'd2', toDuty: 'd10', status: 'ปฏิเสธ', sent: d(-7), note: 'มีนัดหมอ' },
+    { id: 's4', from: 'm3', to: 'm1', fromDuty: 'd9', toDuty: 'd3', status: 'หมดอายุ', sent: d(-12), note: '' }
+  ];
+
+  var creditBase = { id: 'c0', amount: 105, reason: 'ยอดยกมา (ข้อมูลตัวอย่าง)', date: d(-40) };
+  var credits = [
+    { id: 'c1', amount: 10, reason: 'ทำเวรตรงเวลา', date: d(-3) },
+    { id: 'c2', amount: -5, reason: 'ขาดเวรโดยไม่มีเหตุผล', date: d(-6) },
+    { id: 'c3', amount: 10, reason: 'ทำเวรตรงเวลา', date: d(-14) },
+    creditBase
+  ];
+
+  var rewards = [
+    { id: 'r1', name: 'ไม้กวาดเกรดพรีเมียม', cost: 80, cat: 'อุปกรณ์', icon: '🧹', stock: 5, desc: 'ไม้กวาดขนแน่น ด้ามอลูมิเนียม ทนทาน (ตัวอย่างรายละเอียด)' },
+    { id: 'r2', name: 'ที่โกยผงคุณภาพสูง', cost: 50, cat: 'อุปกรณ์', icon: '🗑️', stock: 8, desc: 'ที่โกยผงขอบยางปิดสนิท (ตัวอย่างรายละเอียด)' },
+    { id: 'r3', name: 'ชุดผ้าไมโครไฟเบอร์', cost: 30, cat: 'อุปกรณ์', icon: '🧽', stock: 20, desc: 'ผ้าเช็ดไมโครไฟเบอร์ 3 ผืน (ตัวอย่างรายละเอียด)' },
+    { id: 'r4', name: 'สิทธิ์เลือกวันเวรก่อน 1 ครั้ง', cost: 100, cat: 'สิทธิพิเศษ', icon: '⭐', stock: 3, desc: 'สิทธิพิเศษ — เงื่อนไขการใช้ยังต้องกำหนดกับเจ้าของระบบ' },
+    { id: 'r5', name: 'เครื่องดูดฝุ่นไร้สาย', cost: 300, cat: 'อุปกรณ์', icon: '🔌', stock: 0, desc: 'ของรางวัลชิ้นใหญ่ (ตัวอย่าง) ปัจจุบันหมดสต็อก' }
+  ];
+
+  var redeems = [
+    { id: 'x1', member: 'm2', reward: 'r1', cost: 80, balance: 120, status: 'รออนุมัติ', date: d(-1) },
+    { id: 'x2', member: 'm3', reward: 'r2', cost: 50, balance: 95, status: 'รออนุมัติ', date: d(-1) },
+    { id: 'x3', member: 'm4', reward: 'r4', cost: 100, balance: 140, status: 'รออนุมัติ', date: d(0) },
+    { id: 'x4', member: 'm1', reward: 'r3', cost: 30, balance: 150, status: 'อนุมัติ', date: d(-20) },
+    { id: 'x5', member: 'm2', reward: 'r2', cost: 50, balance: 60, status: 'ไม่อนุมัติ', date: d(-15) }
+  ];
+
+  var notifications = [
+    { id: 'n1', unread: true, text: 'คุณมีเวรทำความสะอาดวันนี้', sub: 'โซน A | 09:00', date: d(0), link: '#/m/duty/d1' },
+    { id: 'n2', unread: true, text: 'สมศรี รักงาน ส่งคำขอสลับเวรถึงคุณ', sub: 'แตะเพื่อดูรายละเอียด', date: d(-1), link: '#/m/swaps' },
+    { id: 'n3', unread: false, text: 'คำขอแลกรางวัล “ชุดผ้าไมโครไฟเบอร์” ได้รับการอนุมัติ', sub: '', date: d(-20), link: '#/m/rewards' },
+    { id: 'n4', unread: false, text: 'คำขอสลับเวรของคุณถูกปฏิเสธ', sub: 'ไปยัง นภา สดใส', date: d(-6), link: '#/m/swaps' }
+  ];
+
+  var adminNotifications = [
+    { id: 'an1', unread: true, text: 'มีหลักฐานรอตรวจ 3 รายการ', sub: '', date: d(0), link: '#/a/review' },
+    { id: 'an2', unread: true, text: 'มีคำขอแลกรางวัลรออนุมัติ 3 รายการ', sub: '', date: d(0), link: '#/a/rewards' },
+    { id: 'an3', unread: false, text: 'มีสมาชิกขาดเวร 1 รายการ', sub: '', date: d(-6), link: '#/a/reports' }
+  ];
+
+  var evidence = [
+    { id: 'e1', member: 'm1', zone: 'z1', date: d(-1), sent: '10:05', duty: 'd4', status: 'รอตรวจ', reason: '' },
+    { id: 'e2', member: 'm2', zone: 'z2', date: d(-1), sent: '14:20', duty: null, status: 'รอตรวจ', reason: '' },
+    { id: 'e3', member: 'm3', zone: 'z3', date: d(0), sent: '08:55', duty: null, status: 'รอตรวจ', reason: '' },
+    { id: 'e4', member: 'm1', zone: 'z2', date: d(-3), sent: '14:10', duty: 'd5', status: 'ผ่าน', reason: '' },
+    { id: 'e5', member: 'm1', zone: 'z1', date: d(-9), sent: '10:40', duty: 'd7', status: 'ไม่ผ่าน', reason: 'พื้นยังมีคราบ ถ่ายภาพไม่ครบพื้นที่' }
+  ];
+
+  // สถิติรายงานตัวอย่าง (ไม่ได้คำนวณจากข้อมูลจริง)
+  var report = {
+    byZone: [
+      { id: 'z1', name: 'โซน A', done: 45, pending: 3, missed: 2 },
+      { id: 'z2', name: 'โซน B', done: 38, pending: 3, missed: 3 },
+      { id: 'z3', name: 'โซน C', done: 22, pending: 2, missed: 2 }
+    ],
+    byMember: [
+      { name: 'สมชาย ใจดี', done: 30, missed: 1 },
+      { name: 'สมศรี รักงาน', done: 28, missed: 2 },
+      { name: 'วิชัย มั่นคง', done: 25, missed: 2 },
+      { name: 'นภา สดใส', done: 22, missed: 2 }
+    ]
+  };
+
+  App.data = {
+    me: 'm1',
+    members: members, zones: zones, tasks: TASKS, duties: duties, swaps: swaps, credits: credits,
+    rewards: rewards, redeems: redeems, notifications: notifications, adminNotifications: adminNotifications,
+    evidence: evidence, report: report,
+    adminStats: { todayDuties: 12, overdue: 2 }
+  };
+
+  /* ตัวช่วยค้นหา */
+  App.byId = function (list, id) { for (var i = 0; i < list.length; i++) { if (list[i].id === id) return list[i]; } return null; };
+  App.member = function (id) { return App.byId(members, id); };
+  App.zone = function (id) { return App.byId(zones, id); };
+  App.duty = function (id) { return App.byId(duties, id); };
+  App.reward = function (id) { return App.byId(rewards, id); };
+  App.balance = function () { return credits.reduce(function (s, c) { return s + c.amount; }, 0); };
+  App.myDuties = function () { return duties.filter(function (x) { return x.member === App.data.me; }); };
+  /* เวรที่ขอสลับ/ทำได้: ต้องเป็นวันนี้หรืออนาคต และสถานะยังไม่สิ้นสุด */
+  App.canCheckin = function (duty) { return duty.status === 'รอทำเวร' || duty.status === 'กำลังทำ'; };
+  App.canSwap = function (duty) { return duty.status === 'กำลังจะถึง' || duty.status === 'รอทำเวร'; };
+})();
+
+</script>
+  <script>
+/* ui.js — Toast, Modal, ตัวสร้างช่องฟอร์ม และระบบ Form Validation (ฝั่ง Client) */
+(function () {
+  'use strict';
+  var App = window.App;
+  var esc = App.esc;
+
+  /* ---------- Toast (ใช้แจ้งเตือนข้อผิดพลาด/ข้อมูลทั่วไป ไม่ใช้แจ้ง "บันทึกสำเร็จ") ---------- */
+  App.toast = function (msg) {
+    var region = document.getElementById('toast-region');
+    var t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    region.appendChild(t);
+    setTimeout(function () { t.remove(); }, 3500);
+  };
+
+  /* ---------- Modal ----------
+     opts: { title, body(html), actions:[{label, cls, once, onClick(close)}], onOpen(root, close) }
+     - role="dialog" + aria-modal, ดักโฟกัสในกล่อง, กด Esc ปิด, คืนโฟกัสให้ปุ่มเดิมเมื่อปิด */
+  App.modal = function (opts) {
+    var prev = document.activeElement;
+    var back = document.createElement('div');
+    back.className = 'modal-backdrop';
+    var actions = opts.actions || [{ label: 'ปิด', cls: 'secondary' }];
+    back.innerHTML =
+      '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">' +
+      '<h2 id="modal-title">' + esc(opts.title) + '</h2>' +
+      '<div class="modal-body">' + (opts.body || '') + '</div>' +
+      '<div class="actions">' + actions.map(function (a, i) {
+        return '<button type="button" class="btn ' + (a.cls || '') + '" data-i="' + i + '">' + esc(a.label) + '</button>';
+      }).join('') + '</div></div>';
+    document.body.appendChild(back);
+    var box = back.querySelector('.modal');
+
+    function close() {
+      back.remove();
+      document.removeEventListener('keydown', onKey, true);
+      if (prev && prev.focus && document.contains(prev)) prev.focus();
+    }
+    function focusables() {
+      return Array.prototype.slice.call(box.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+        .filter(function (el) { return !el.disabled; });
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+      if (e.key !== 'Tab') return;
+      var f = focusables();
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    document.addEventListener('keydown', onKey, true);
+
+    back.addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-i]');
+      if (!btn) return;
+      var a = actions[+btn.getAttribute('data-i')];
+      if (a.once) btn.disabled = true;           // กันกดซ้ำ (Design ข้อ 7.4)
+      if (a.onClick) { a.onClick(close, btn); } else { close(); }
+    });
+
+    if (opts.onOpen) opts.onOpen(box, close);
+    var f = focusables();
+    (box.querySelector('input, select, textarea') || f[f.length - 1] || box).focus();
+    return close;
+  };
+
+  /* กล่องยืนยันก่อนกระทำ (ใช้กับ: ส่งคำขอสลับเวร, ยืนยันสลับ, หักเครดิต, อนุมัติรางวัล, เผยแพร่ตาราง) */
+  App.confirm = function (o) {
+    return App.modal({
+      title: o.title, body: o.body,
+      actions: [
+        { label: 'ยกเลิก', cls: 'secondary' },
+        { label: o.confirmLabel || 'ยืนยัน', cls: o.danger ? 'danger' : '', once: true, onClick: function (close) { close(); if (o.onConfirm) o.onConfirm(); } }
+      ]
+    });
+  };
+
+  /* ผลลัพธ์ "โหมดสาธิต": ข้อมูลผ่านการตรวจแล้ว แต่ยังไม่ได้บันทึก/ส่งที่ใด
+     ตั้งใจใช้คำว่า "ตรวจข้อมูลผ่าน" ไม่ใช้คำว่า "สำเร็จ/บันทึกแล้ว" เพราะยังไม่มี Backend */
+  App.demoResult = function (what, rows) {
+    var list = (rows || []).map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('');
+    return App.modal({
+      title: 'ตรวจข้อมูลผ่านแล้ว (โหมดสาธิต)',
+      body: '<div class="notice warn"><strong>ยังไม่ได้' + esc(what) + 'จริง</strong> — ต้นแบบนี้ยังไม่มี Backend ข้อมูลไม่ได้ถูกส่งหรือเก็บไว้ที่ใด และสถานะต่าง ๆ ในระบบไม่เปลี่ยน</div>' +
+        (list ? '<p class="small muted">ข้อมูลที่ตรวจแล้ว:</p><dl class="kv">' + list + '</dl>' : ''),
+      actions: [{ label: 'เข้าใจแล้ว' }]
+    });
+  };
+
+  /* ---------- ตัวสร้างช่องฟอร์ม ---------- */
+  App.field = function (o) {
+    var id = 'f-' + o.name;
+    var req = o.required ? ' <span class="req" aria-hidden="true">*</span><span class="visually-hidden">(จำเป็น)</span>' : '';
+    var attrs = (o.attrs || '') + (o.required ? ' required' : '');
+    var control;
+    if (o.type === 'textarea') {
+      control = '<textarea id="' + id + '" name="' + o.name + '" rows="' + (o.rows || 3) + '" ' + attrs + '>' + esc(o.value || '') + '</textarea>';
+    } else if (o.type === 'select') {
+      control = '<select id="' + id + '" name="' + o.name + '" ' + attrs + '>' + o.options.map(function (op) {
+        return '<option value="' + esc(op[0]) + '"' + (String(op[0]) === String(o.value || '') ? ' selected' : '') + '>' + esc(op[1]) + '</option>';
+      }).join('') + '</select>';
+    } else {
+      control = '<input id="' + id + '" name="' + o.name + '" type="' + (o.type || 'text') + '" value="' + esc(o.value || '') + '" ' +
+        (o.placeholder ? 'placeholder="' + esc(o.placeholder) + '" ' : '') + attrs + '>';
+    }
+    return '<div class="field" data-field="' + o.name + '"><label for="' + id + '">' + esc(o.label) + req + '</label>' + control +
+      (o.hint ? '<p class="hint">' + esc(o.hint) + '</p>' : '') + '<div class="field-error" data-err hidden></div></div>';
+  };
+
+  /* กลุ่ม radio / checkbox (ใช้ fieldset+legend เพื่อ accessibility) */
+  App.choiceGroup = function (o) {
+    var req = o.required ? ' <span class="req" aria-hidden="true">*</span><span class="visually-hidden">(จำเป็น)</span>' : '';
+    return '<div class="field" data-field="' + o.name + '"><fieldset><legend>' + esc(o.label) + req + '</legend>' +
+      o.items.map(function (it) {
+        return '<label class="choice' + (o.inline ? ' inline' : '') + '"><input type="' + o.type + '" name="' + o.name + '" value="' + esc(it.value) + '"' +
+          (it.checked ? ' checked' : '') + '><span>' + it.html + '</span></label>';
+      }).join('') + '</fieldset>' + (o.hint ? '<p class="hint">' + esc(o.hint) + '</p>' : '') + '<div class="field-error" data-err hidden></div></div>';
+  };
+
+  /* ---------- Validation ----------
+     App.validate(form, rules) → { ok, values }
+     rules = { fieldName: [ function(value, allValues) → ข้อความผิดพลาด | null, ... ] }
+     - แสดงข้อความใต้ช่อง + aria-invalid + โฟกัสช่องแรกที่ผิด */
+  var uid = 0;
+  App.validate = function (form, rules) {
+    var values = {};
+    Object.keys(rules).forEach(function (name) {
+      var els = form.querySelectorAll('[name="' + name + '"]');
+      if (!els.length) { values[name] = ''; return; }
+      var t = els[0].type;
+      if (t === 'checkbox') {
+        values[name] = Array.prototype.filter.call(els, function (e) { return e.checked; }).map(function (e) { return e.value; });
+      } else if (t === 'radio') {
+        var c = Array.prototype.filter.call(els, function (e) { return e.checked; })[0];
+        values[name] = c ? c.value : '';
+      } else { values[name] = els[0].value; }
+    });
+
+    var firstBad = null;
+    Object.keys(rules).forEach(function (name) {
+      var wrap = form.querySelector('[data-field="' + name + '"]');
+      var err = wrap && wrap.querySelector('[data-err]');
+      var msg = null;
+      for (var i = 0; i < rules[name].length && !msg; i++) msg = rules[name][i](values[name], values);
+      var inputs = form.querySelectorAll('[name="' + name + '"]');
+      if (err) {
+        if (!err.id) err.id = 'err-' + name + '-' + (++uid);
+        err.hidden = !msg;
+        err.textContent = msg || '';
+      }
+      Array.prototype.forEach.call(inputs, function (el) {
+        if (msg) { el.setAttribute('aria-invalid', 'true'); if (err) el.setAttribute('aria-describedby', err.id); }
+        else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+      });
+      if (msg && !firstBad) firstBad = inputs[0];
+    });
+    if (firstBad) { firstBad.focus(); App.toast('กรุณาตรวจสอบข้อมูลที่ระบุข้อผิดพลาด'); }
+    return { ok: !firstBad, values: values };
+  };
+
+  /* ล้างข้อผิดพลาดของช่องเมื่อผู้ใช้เริ่มแก้ไข */
+  document.addEventListener('input', function (e) {
+    var wrap = e.target.closest && e.target.closest('[data-field]');
+    if (!wrap) return;
+    var err = wrap.querySelector('[data-err]');
+    if (err && !err.hidden) { err.hidden = true; }
+    wrap.querySelectorAll('[aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); });
+  });
+
+  /* กฎตรวจสอบสำเร็จรูป */
+  App.V = {
+    required: function (msg) { return function (v) { return (Array.isArray(v) ? v.length === 0 : !String(v == null ? '' : v).trim()) ? msg : null; }; },
+    minLen: function (n, msg) { return function (v) { return String(v || '').trim().length < n ? msg : null; }; },
+    maxLen: function (n, msg) { return function (v) { return String(v || '').length > n ? msg : null; }; },
+    pattern: function (re, msg) { return function (v) { return v && !re.test(String(v).trim()) ? msg : null; }; },
+    intRange: function (min, max, msg) {
+      return function (v) { var n = Number(v); return (v === '' || !/^-?\d+$/.test(String(v).trim()) || n < min || n > max) ? msg : null; };
+    },
+    custom: function (fn) { return fn; }
+  };
+})();
+
+</script>
+  <script>
+/* api.js — สะพานเชื่อมหน้าเว็บ (JavaScript) กับตัวรับฟอร์มฝั่ง PHP (โฟลเดอร์ api/)
+   หน้าที่:
+   1) App.sendToServer(...)  ส่งข้อมูลฟอร์มไปให้ PHP ตรวจ แล้วแสดงสิ่งที่ Server ตอบกลับ
+   2) App.showErrors(...)    นำข้อผิดพลาดที่ Server ตรวจพบ ไปแสดงใต้ช่องเดิมของฟอร์ม
+   3) โหมดสำรอง: ถ้าไม่มี PHP ให้ทำงาน (เปิดไฟล์ตรง ๆ / ใช้เซิร์ฟเวอร์ที่ไม่รองรับ PHP)
+      จะกลับไปใช้ App.demoResult เหมือนเดิม — หน้าเว็บจึงไม่พังและไม่อ้างว่าบันทึกจริง
+   หมายเหตุ: ไม่ว่า Server จะตอบอะไร หน้าเว็บจะไม่เปลี่ยนข้อมูล/สถานะในระบบ เพราะยังไม่มีฐานข้อมูล */
+(function () {
+  'use strict';
+  var esc = App.esc;
+  var TIMEOUT_MS = 10000;
+
+  /* ---------- แสดงข้อผิดพลาดจาก Server ใต้ช่องที่ตรงชื่อ ---------- */
+  /* คืนค่า: ข้อความของ "ช่องที่หาไม่เจอในฟอร์ม" (เช่น id ที่ซ่อนอยู่) เพื่อแสดงรวมกันเป็นรายการ */
+  App.showErrors = function (form, errors) {
+    var unmatched = [], firstInput = null;
+    Object.keys(errors || {}).forEach(function (name) {
+      var wrap = form && form.querySelector('[data-field="' + name + '"]');
+      var err = wrap && wrap.querySelector('[data-err]');
+      if (!err) { unmatched.push(errors[name]); return; }
+      if (!err.id) err.id = 'err-srv-' + name;
+      err.hidden = false;
+      err.textContent = errors[name];                     // textContent: ปลอดภัย ไม่ตีความเป็น HTML
+      var inputs = form.querySelectorAll('[name="' + name + '"]');
+      Array.prototype.forEach.call(inputs, function (el) {
+        el.setAttribute('aria-invalid', 'true');
+        el.setAttribute('aria-describedby', err.id);
+      });
+      if (!firstInput) firstInput = inputs[0];
+    });
+    if (firstInput) firstInput.focus();
+    return unmatched;
+  };
+
+  function failModal(title, lines) {
+    var items = lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
+    App.modal({
+      title: title,
+      body: '<div class="notice warn"><strong>เซิร์ฟเวอร์ไม่รับข้อมูลนี้</strong></div><ul>' + items + '</ul>',
+      actions: [{ label: 'ปิด' }]
+    });
+  }
+
+  /* ---------- ส่งข้อมูลไปที่ PHP ----------
+     o.endpoint  ชื่อไฟล์ใน api/ เช่น 'login'
+     o.fields    { ชื่อช่อง: ข้อความ | [ข้อความ,...] }   (array จะส่งเป็น ชื่อ[])
+     o.files     { ชื่อช่อง: [{blob, name}, ...] }         (ใช้กับหน้าส่งหลักฐาน)
+     o.what      ข้อความสั้น ๆ ว่าทำอะไร (ใช้ในโหมดสำรอง)
+     o.rows      รายการ [ป้ายชื่อ, ค่า] สำหรับโหมดสำรอง
+     o.form      ฟอร์มที่จะแสดงข้อผิดพลาดใต้ช่อง (ถ้ามี)
+     o.onOk      ฟังก์ชันที่เรียกเมื่อ Server ตอบว่าผ่าน (ได้รับ data จาก Server)
+     o.silent    true = เมื่อผ่านให้แสดงแค่ข้อความสั้น ๆ (ไม่เปิดหน้าต่างสรุป) ใช้กับหน้า login และตัวกรองรายงาน
+     o.offline   ฟังก์ชันที่เรียกแทน demoResult เมื่อไม่มี PHP (ไม่ระบุ = ใช้ demoResult) */
+  App.sendToServer = function (o) {
+    var fallback = function () {
+      if (o.offline) o.offline(); else App.demoResult(o.what, o.rows);
+    };
+    if (location.protocol === 'file:' || typeof fetch !== 'function' || typeof FormData !== 'function') { fallback(); return; }
+
+    var fd = new FormData();
+    Object.keys(o.fields || {}).forEach(function (k) {
+      var v = o.fields[k];
+      if (Array.isArray(v)) v.forEach(function (x) { fd.append(k + '[]', x); });
+      else fd.append(k, v);
+    });
+    Object.keys(o.files || {}).forEach(function (k) {
+      o.files[k].forEach(function (f) { fd.append(k + '[]', f.blob, f.name); });
+    });
+
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, TIMEOUT_MS) : null;
+    App.toast('กำลังส่งให้เซิร์ฟเวอร์ตรวจ...');
+
+    fetch('api/' + o.endpoint + '.php', { method: 'POST', body: fd, signal: ctrl ? ctrl.signal : undefined, credentials: 'same-origin' })
+      .then(function (res) {
+        var isJson = (res.headers.get('content-type') || '').indexOf('application/json') >= 0;
+        if (!isJson) throw new Error('not-json');          // ไม่มี PHP ทำงานอยู่ (ได้ HTML/ซอร์สโค้ดกลับมา)
+        return res.json().then(function (body) { return { status: res.status, body: body }; });
+      })
+      .then(function (r) {
+        if (timer) clearTimeout(timer);
+        var b = r.body || {};
+        if (r.status === 200 && b.ok === true && o.silent) {
+          App.toast('เซิร์ฟเวอร์ตรวจข้อมูลแล้ว (ยังไม่ได้' + (b.what || 'ดำเนินการ') + 'จริง)');
+          if (o.onOk) o.onOk(b.data || {});
+        } else if (r.status === 200 && b.ok === true) {
+          App.modal({
+            title: 'เซิร์ฟเวอร์ตรวจข้อมูลผ่านแล้ว',
+            body: '<div class="notice warn"><strong>ยังไม่ได้' + esc(b.what || 'ดำเนินการ') + 'จริง</strong> — ' +
+              'ต้นแบบนี้ยังไม่มีฐานข้อมูล ข้อมูลไม่ได้ถูกบันทึกไว้ที่ใด และสถานะต่าง ๆ ในระบบไม่เปลี่ยน</div>' +
+              (b.html || '') +                              // HTML นี้ถูก escape ที่ฝั่ง PHP ด้วย htmlspecialchars แล้ว
+              '<p class="small muted">เวลาที่เซิร์ฟเวอร์ตรวจ: ' + esc(b.server_time || '–') + '</p>',
+            actions: [{ label: 'เข้าใจแล้ว' }]
+          });
+          if (o.onOk) o.onOk(b.data || {});
+        } else if (r.status === 422 && b.errors) {
+          var rest = App.showErrors(o.form, b.errors);
+          if (o.form && rest.length === 0) App.toast('เซิร์ฟเวอร์ตรวจพบข้อมูลที่ไม่ถูกต้อง');
+          else failModal('ข้อมูลไม่ผ่านการตรวจสอบ', rest.length ? rest : Object.keys(b.errors).map(function (k) { return b.errors[k]; }));
+        } else {
+          failModal('ส่งข้อมูลไม่สำเร็จ', [b.message || ('เซิร์ฟเวอร์ตอบกลับรหัส ' + r.status)]);
+        }
+      })
+      .catch(function (err) {
+        if (timer) clearTimeout(timer);
+        console.warn('[api] ใช้โหมดสำรอง (ไม่พบ PHP Server):', err && err.message);
+        fallback();
+      });
+  };
+})();
+
+</script>
+  <script>
+/* image.js — ตรวจไฟล์ภาพ + บีบอัดภาพฝั่ง Browser ก่อน "ส่ง" (ตาม FR-18 / NFR-04)
+   การบีบอัดทำงานจริงด้วย Canvas แต่ "ไม่มีการอัปโหลด" เพราะยังไม่มี Backend */
+(function () {
+  'use strict';
+  var App = window.App;
+
+  // ค่านโยบายภาพ (Design ข้อ 7.3 ระบุว่ายังต้องตกลง — ตัวเลขนี้เป็นค่าตั้งต้นของต้นแบบ แก้ที่นี่ที่เดียว)
+  App.IMAGE_POLICY = {
+    types: ['image/jpeg', 'image/png', 'image/webp'],
+    maxOriginalBytes: 15 * 1024 * 1024,
+    maxPerGroup: 3,
+    maxSide: 1280,
+    quality: 0.72
+  };
+
+  /* คืน Promise<{blob, url, width, height, originalBytes, bytes}> หรือ reject(Error ข้อความไทย) */
+  App.compressImage = function (file) {
+    var P = App.IMAGE_POLICY;
+    return new Promise(function (resolve, reject) {
+      if (P.types.indexOf(file.type) < 0) { reject(new Error('ไม่รองรับไฟล์ชนิดนี้ (รองรับ JPG, PNG, WebP)')); return; }
+      if (file.size > P.maxOriginalBytes) { reject(new Error('ไฟล์ใหญ่เกิน ' + App.fmtBytes(P.maxOriginalBytes))); return; }
+      var srcUrl = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, P.maxSide / Math.max(img.width, img.height));
+        var w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);   // PNG โปร่งใส → พื้นขาว
+        ctx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(srcUrl);
+        c.toBlob(function (blob) {
+          if (!blob) { reject(new Error('บีบอัดภาพไม่สำเร็จ ลองเลือกภาพใหม่')); return; }
+          // ถ้าบีบแล้วใหญ่กว่าเดิม (ภาพเล็กอยู่แล้ว) ให้ถือว่าใช้ขนาดที่เล็กกว่า
+          resolve({ blob: blob, url: URL.createObjectURL(blob), width: w, height: h, originalBytes: file.size, bytes: Math.min(blob.size, file.size) });
+        }, 'image/jpeg', P.quality);
+      };
+      img.onerror = function () { URL.revokeObjectURL(srcUrl); reject(new Error('เปิดไฟล์ภาพไม่ได้ ไฟล์อาจเสียหาย')); };
+      img.src = srcUrl;
+    });
+  };
+})();
+
+</script>
+  <script>
+/* router.js — Hash router + Route guard (RBAC ระดับ UI) + Shell ของ Member/Admin
+   วิธีเพิ่มหน้าใหม่: App.route('/m/xxx/:id', 'member', function (params) { return { title, nav, back, html, mount } }) */
+(function () {
+  'use strict';
+  var App = window.App;
+  var esc = App.esc;
+  var routes = [];
+
+  App.route = function (path, role, handler) {
+    var keys = [];
+    var re = new RegExp('^' + path.replace(/:([a-z]+)/g, function (_, k) { keys.push(k); return '([^/]+)'; }) + '$');
+    routes.push({ re: re, keys: keys, role: role, handler: handler });
+  };
+
+  App.go = function (hash) { if (location.hash === hash) { App.render(); } else { location.hash = hash; } };
+
+  var MEMBER_NAV = [
+    ['home', '#/m/home', '🏠', 'หน้าหลัก'], ['schedule', '#/m/schedule', '📅', 'ตารางเวร'],
+    ['swaps', '#/m/swaps', '🔁', 'สลับเวร'], ['rewards', '#/m/rewards', '🎁', 'รางวัล'], ['profile', '#/m/profile', '👤', 'โปรไฟล์']
+  ];
+  var ADMIN_NAV = [
+    ['home', '#/a/home', '📊', 'ภาพรวม'], ['members', '#/a/members', '👥', 'สมาชิก'], ['zones', '#/a/zones', '📍', 'พื้นที่'],
+    ['generate', '#/a/generate', '🗓️', 'ตารางเวร'], ['review', '#/a/review', '🔎', 'ตรวจงาน'], ['credits', '#/a/credits', '⭐', 'เครดิต'],
+    ['rewards', '#/a/rewards', '🎁', 'รางวัล'], ['reports', '#/a/reports', '📈', 'รายงาน'], ['notifications', '#/a/notifications', '🔔', 'การแจ้งเตือน']
+  ];
+  var BANNER = '<div class="demo-banner" role="note"><strong>โหมดสาธิต</strong> · ข้อมูลจำลอง ไม่มีการบันทึกจริง</div>';
+
+  function unread(list) { return list.filter(function (n) { return n.unread; }).length; }
+
+  function bell(href, n) {
+    return '<a class="icon-btn" href="' + href + '" aria-label="การแจ้งเตือน' + (n ? ' ยังไม่อ่าน ' + n + ' รายการ' : '') + '"><span aria-hidden="true">🔔</span>' +
+      (n ? '<span class="badge-count" aria-hidden="true">' + n + '</span>' : '') + '</a>';
+  }
+
+  function memberShell(page) {
+    var back = page.back ? '<a class="icon-btn" href="' + page.back + '" aria-label="ย้อนกลับ"><span aria-hidden="true">‹</span></a>' : '';
+    var nav = MEMBER_NAV.map(function (n) {
+      return '<a href="' + n[1] + '"' + (page.nav === n[0] ? ' aria-current="page"' : '') + '><span class="ico" aria-hidden="true">' + n[2] + '</span><span>' + n[3] + '</span></a>';
+    }).join('');
+    return BANNER + '<div class="shell-member">' +
+      '<header class="topbar">' + back + '<h1>' + esc(page.title) + '</h1>' + bell('#/m/notifications', unread(App.data.notifications)) + '</header>' +
+      '<nav class="bottomnav" aria-label="เมนูหลัก">' + nav + '</nav>' +
+      '<main id="main" class="main"><div class="page" tabindex="-1">' + page.html + '</div></main></div>';
+  }
+
+  function adminShell(page) {
+    var nav = ADMIN_NAV.map(function (n) {
+      return '<a href="' + n[1] + '"' + (page.nav === n[0] ? ' aria-current="page"' : '') + '><span aria-hidden="true">' + n[2] + '</span> ' + n[3] + '</a>';
+    }).join('') + '<button type="button" data-action="logout"><span aria-hidden="true">🚪</span> ออกจากระบบ</button>';
+    return BANNER + '<div class="shell-admin">' +
+      '<header class="topbar"><button type="button" class="icon-btn hide-desktop" data-action="toggle-drawer" aria-label="เปิดเมนู" aria-expanded="false" aria-controls="drawer"><span aria-hidden="true">☰</span></button>' +
+      '<h1>' + esc(page.title) + '</h1>' + bell('#/a/notifications', unread(App.data.adminNotifications)) + '</header>' +
+      '<div class="drawer-overlay" data-action="toggle-drawer"></div>' +
+      '<aside class="drawer" id="drawer"><div class="drawer-head"><strong>ผู้ดูแลระบบ</strong><br><span class="small">เมนูจัดการ</span></div><nav aria-label="เมนูผู้ดูแล">' + nav + '</nav></aside>' +
+      '<main id="main" class="main"><div class="page" tabindex="-1">' + page.html + '</div></main></div>';
+  }
+
+  function errorPage(title, icon, text, linkHref, linkLabel) {
+    return { title: title, html: '<div class="card">' + App.empty(icon, text) + '<div class="center"><a class="btn" href="' + linkHref + '">' + esc(linkLabel) + '</a></div></div>' };
+  }
+  function homeFor(role) { return role === 'admin' ? '#/a/home' : '#/m/home'; }
+
+  App.render = function () {
+    var hash = location.hash.replace(/^#/, '') || '/';
+    var path = hash.split('?')[0];
+    var role = App.session.role;
+    var app = document.getElementById('app');
+
+    if (path === '/' || path === '') { App.go(role ? homeFor(role) : '#/login'); return; }
+
+    var match = null, params = {};
+    for (var i = 0; i < routes.length && !match; i++) {
+      var m = routes[i].re.exec(path);
+      if (m) { match = routes[i]; routes[i].keys.forEach(function (k, j) { params[k] = decodeURIComponent(m[j + 1]); }); }
+    }
+
+    var page, shellRole = role;
+    if (!match) {
+      page = errorPage('ไม่พบหน้านี้', '🔍', 'ไม่พบหน้าที่คุณต้องการ', role ? homeFor(role) : '#/login', role ? 'กลับหน้าหลัก' : 'ไปหน้าเข้าสู่ระบบ');
+    } else if (match.role && !role) {
+      App.flash = 'กรุณาเข้าสู่ระบบก่อนใช้งาน';
+      App.go('#/login'); return;
+    } else if (match.role && match.role !== role) {
+      // RBAC: ผู้ใช้พยายามเข้าหน้าของอีกบทบาท (เช่น พิมพ์ URL เอง)
+      page = errorPage('ไม่มีสิทธิ์เข้าถึง', '🔒', 'บัญชีของคุณไม่มีสิทธิ์เข้าหน้านี้ (ตัวอย่างการตรวจสิทธิ์ระดับ UI — ของจริงต้องตรวจที่ Backend ด้วย)', homeFor(role), 'กลับหน้าหลักของฉัน');
+    } else if (match.role === null && role && path === '/login') {
+      App.go(homeFor(role)); return;
+    } else {
+      try { page = match.handler(params) || errorPage('ไม่พบข้อมูล', '🔍', 'ไม่พบข้อมูลที่ต้องการ', homeFor(role), 'กลับหน้าหลัก'); }
+      catch (err) {
+        if (window.console) console.error(err);
+        page = errorPage('เกิดข้อผิดพลาด', '⚠️', 'ไม่สามารถแสดงหน้านี้ได้', role ? homeFor(role) : '#/login', 'กลับหน้าหลัก');
+      }
+    }
+
+    if (!match || !match.role) { shellRole = (match && match.role === null) ? null : role; }
+    app.innerHTML = shellRole === 'member' ? memberShell(page) : shellRole === 'admin' ? adminShell(page) : BANNER + '<main id="main">' + page.html + '</main>';
+    document.title = page.title + ' · ระบบจัดวางตารางเวรทำความสะอาด';
+    window.scrollTo(0, 0);
+    var pageEl = app.querySelector('.page') || app.querySelector('main');
+    if (page.mount) page.mount(pageEl);
+    if (pageEl && pageEl.focus) pageEl.focus({ preventScroll: true });
+  };
+
+  window.addEventListener('hashchange', App.render);
+
+  App.actions['toggle-drawer'] = function () {
+    var shell = document.querySelector('.shell-admin');
+    if (!shell) return;
+    var open = shell.classList.toggle('drawer-open');
+    var btn = shell.querySelector('[data-action="toggle-drawer"][aria-expanded]');
+    if (btn) btn.setAttribute('aria-expanded', open);
+  };
+  App.actions.logout = function () { App.setRole(null); App.go('#/login'); };
+})();
+
+</script>
+  <script>
+/* views-auth.js — M01 หน้าเข้าสู่ระบบ
+   หมายเหตุสำคัญ: ไม่มี Backend จึง "ไม่ตรวจรหัสผ่านจริง" — ตรวจเฉพาะรูปแบบข้อมูล แล้วให้เลือกบทบาทเพื่อดูหน้าจอตัวอย่าง */
+(function () {
+  'use strict';
+  var App = window.App, esc = App.esc, V = App.V;
+
+  App.route('/login', null, function () {
+    var flash = App.flash; App.flash = null;
+    var html =
+      '<div class="auth-wrap"><div class="card auth-card">' +
+      '<div class="logo" aria-hidden="true">🧹</div>' +
+      '<h1 class="center">ระบบจัดวางตารางเวรทำความสะอาด</h1>' +
+      (flash ? '<div class="notice warn" role="alert">' + esc(flash) + '</div>' : '') +
+      '<div class="notice info"><strong>หน้านี้เป็นตัวอย่าง</strong> ระบบยังไม่ตรวจรหัสผ่านจริง ให้กรอกข้อมูลให้ผ่านเงื่อนไข แล้วเลือกบทบาทที่ต้องการดูตัวอย่าง</div>' +
+      '<form id="login-form" novalidate>' +
+      App.field({ name: 'username', label: 'อีเมล / ชื่อผู้ใช้', required: true, attrs: 'autocomplete="username" autocapitalize="none"', hint: 'เช่น somchai หรือ somchai@example.com' }) +
+      App.field({ name: 'password', label: 'รหัสผ่าน', type: 'password', required: true, attrs: 'autocomplete="current-password"', hint: 'อย่างน้อย 8 ตัวอักษร' }) +
+      App.choiceGroup({
+        name: 'role', label: 'ดูตัวอย่างในบทบาท', type: 'radio', required: true, inline: true,
+        items: [{ value: 'member', html: 'สมาชิก (Member)', checked: true }, { value: 'admin', html: 'ผู้ดูแลระบบ (Admin)' }]
+      }) +
+      '<button class="btn block" type="submit">เข้าสู่ระบบ</button>' +
+      '<p class="center" style="margin-top:12px"><a href="#/login" data-action="forgot">ลืมรหัสผ่าน?</a></p>' +
+      '</form></div></div>';
+
+    return {
+      title: 'เข้าสู่ระบบ', html: html,
+      mount: function (root) {
+        root.querySelector('#login-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var r = App.validate(e.target, {
+            username: [
+              V.required('กรุณากรอกอีเมลหรือชื่อผู้ใช้'),
+              V.pattern(/^([A-Za-z0-9._-]{4,30}|[^\s@]+@[^\s@]+\.[^\s@]+)$/, 'ชื่อผู้ใช้ต้องมี 4–30 ตัว (a-z, 0-9, . _ -) หรือเป็นอีเมลที่ถูกต้อง')
+            ],
+            password: [V.required('กรุณากรอกรหัสผ่าน'), V.minLen(8, 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร')],
+            role: [V.required('กรุณาเลือกบทบาท')]
+          });
+          if (!r.ok) return;
+          function enter() { App.setRole(r.values.role); App.go(r.values.role === 'admin' ? '#/a/home' : '#/m/home'); }
+          /* ส่งให้ PHP ตรวจก่อน: ผ่านแล้วจึงเข้าหน้าหลัก (ถ้าไม่มี PHP ก็เข้าแบบสาธิตเหมือนเดิม) */
+          App.sendToServer({ endpoint: 'login', form: e.target, what: 'เข้าสู่ระบบ', silent: true, onOk: enter, offline: enter,
+            fields: { username: r.values.username, password: r.values.password, role: r.values.role } });
+        });
+      }
+    };
+  });
+
+  App.actions.forgot = function (el, e) {
+    e.preventDefault();
+    App.modal({
+      title: 'ลืมรหัสผ่าน',
+      body: '<p>ฟังก์ชันนี้ยังใช้งานไม่ได้ในต้นแบบ เพราะต้องมี Backend สำหรับยืนยันตัวตนและส่งลิงก์รีเซ็ต</p><p class="small muted">นโยบายการกู้รหัสผ่านยังต้องตกลงกับเจ้าของระบบ (Design ตาราง 8.1 FR-01)</p>'
+    });
+  };
+})();
+
+</script>
+  <script>
+/* views-member.js — หน้าจอ Member ที่เป็นการ "แสดงข้อมูล": M02 หน้าหลัก, M03 ตารางเวร, M04 รายละเอียดเวร,
+   M08 เครดิต, M09 ร้านรางวัล, M10 รายละเอียดรางวัล, M11 แจ้งเตือน, M12 โปรไฟล์ */
+(function () {
+  'use strict';
+  var App = window.App, esc = App.esc;
+
+  function timeRange(d) { return d.start + '–' + d.end; }
+  function byDateTime(a, b) { return (a.date + a.start).localeCompare(b.date + b.start); }
+
+  App.dutyCard = function (d, showOwner) {
+    var z = App.zone(d.zone), m = App.member(d.member);
+    return '<a class="card card-link duty-card" href="#/m/duty/' + d.id + '">' +
+      '<div class="row between"><span class="time">' + timeRange(d) + '</span>' + App.badge(d.status) + '</div>' +
+      '<div>' + esc(z.name) + ' · ' + esc(z.desc) + '</div>' +
+      (showOwner ? '<div class="small muted">ผู้รับผิดชอบ: ' + (d.member === App.data.me ? 'คุณ' : esc(m.name)) + '</div>' : '') +
+      '<div class="small" style="color:var(--c-primary-dark);font-weight:600">ดูรายละเอียด ›</div></a>';
+  };
+  App.timeRange = timeRange;
+  App.byDateTime = byDateTime;
+
+  /* ---------- M02 หน้าหลัก ---------- */
+  App.route('/m/home', 'member', function () {
+    var me = App.member(App.data.me), T = App.today();
+    var mine = App.myDuties();
+    var upcoming = mine.filter(function (d) {
+      return App.parseYmd(d.date) >= T && ['รอทำเวร', 'กำลังทำ', 'กำลังจะถึง'].indexOf(d.status) >= 0;
+    }).sort(byDateTime);
+    var next = upcoming[0];
+    var needEvidence = mine.filter(App.canCheckin);
+    var swapIn = App.data.swaps.filter(function (s) { return s.to === me.id && s.status === 'รอการตอบรับ'; }).length;
+
+    var hero = next
+      ? '<section class="card highlight hero-duty" aria-labelledby="next-h"><h2 id="next-h">เวรถัดไปของคุณ</h2>' +
+        '<p><strong>' + App.fmtDateLong(next.date) + '</strong><br>เวลา ' + timeRange(next) + '<br>พื้นที่: ' + esc(App.zone(next.zone).name) + ' · ' + esc(App.zone(next.zone).desc) + '</p>' +
+        '<p>' + App.badge(next.status) + '</p>' +
+        '<div class="btn-group inline"><a class="btn secondary" href="#/m/duty/' + next.id + '">ดูรายละเอียด</a>' +
+        (App.canCheckin(next)
+          ? '<a class="btn" href="#/m/checkin/' + next.id + '">บันทึกงาน</a>'
+          : '<button class="btn" type="button" disabled>บันทึกงาน</button>') + '</div>' +
+        (App.canCheckin(next) ? '' : '<p class="hint">เริ่มบันทึกงานได้เมื่อถึงวันทำเวร</p>') + '</section>'
+      : '<section class="card">' + App.empty('📭', 'ยังไม่มีเวรที่กำหนดให้คุณ') + '</section>';
+
+    var todos = [];
+    if (needEvidence.length) todos.push('<li><a href="#/m/checkin/' + needEvidence[0].id + '"><span>ส่งหลักฐาน ' + needEvidence.length + ' รายการ</span><span aria-hidden="true">›</span></a></li>');
+    if (swapIn) todos.push('<li><a href="#/m/swaps"><span>คำขอสลับเวรรอคำตอบ ' + swapIn + ' รายการ</span><span aria-hidden="true">›</span></a></li>');
+
+    var html = '<div class="stack-lg">' +
+      '<div><h1>สวัสดี, ' + esc(me.name) + '</h1><p class="muted">วันนี้: ' + App.fmtDate(T) + '</p></div>' + hero +
+      '<section class="card" aria-labelledby="todo-h"><h2 id="todo-h">งานที่ต้องดำเนินการ</h2>' +
+      (todos.length ? '<ul class="todo-list">' + todos.join('') + '</ul>' : '<p class="muted">ไม่มีงานค้าง</p>') + '</section>' +
+      '<div class="grid cols-2">' +
+      '<a class="card card-link stat" href="#/m/credits"><span class="small muted">เครดิตของฉัน</span><span class="num">' + App.balance() + '</span><span class="small">แต้ม</span></a>' +
+      '<a class="card card-link stat" href="#/m/rewards"><span class="small muted">รางวัล</span><span class="num" aria-hidden="true">🎁</span><span class="small">ดูรายการ</span></a>' +
+      '</div></div>';
+    return { title: 'หน้าหลัก', nav: 'home', html: html };
+  });
+
+  /* ---------- M03 ตารางเวร (รายการ/ปฏิทิน) ---------- */
+  var S = null;       // state ของหน้าตารางเวร
+  var schedRoot = null;
+  var STATUS_OPTS = ['ทั้งหมด', 'กำลังจะถึง', 'รอทำเวร', 'รอตรวจ', 'ผ่าน', 'ไม่ผ่าน', 'ขาดเวร'];
+
+  function filtered() {
+    var y = S.month.getFullYear(), mo = S.month.getMonth();
+    return App.myDuties().filter(function (d) {
+      var dt = App.parseYmd(d.date);
+      return dt.getFullYear() === y && dt.getMonth() === mo &&
+        (S.status === 'ทั้งหมด' || d.status === S.status) && (S.zone === 'all' || d.zone === S.zone);
+    }).sort(byDateTime);
+  }
+
+  function scheduleBody() {
+    var list = filtered();
+    var head = '<div class="row between" style="margin-bottom:8px"><button class="btn secondary small" data-action="sched-month" data-delta="-1" aria-label="เดือนก่อนหน้า">‹</button>' +
+      '<strong aria-live="polite">' + App.MONTHS_FULL[S.month.getMonth()] + ' ' + S.month.getFullYear() + '</strong>' +
+      '<button class="btn secondary small" data-action="sched-month" data-delta="1" aria-label="เดือนถัดไป">›</button></div>';
+    if (S.view === 'cal') {
+      var y = S.month.getFullYear(), mo = S.month.getMonth();
+      var first = new Date(y, mo, 1).getDay(), days = new Date(y, mo + 1, 0).getDate(), todayKey = App.ymd(App.today());
+      var cells = [], i;
+      for (i = 0; i < first; i++) cells.push('<td><span class="empty-cell"></span></td>');
+      for (i = 1; i <= days; i++) {
+        var key = y + '-' + App.pad(mo + 1) + '-' + App.pad(i);
+        var n = list.filter(function (d) { return d.date === key; }).length;
+        cells.push('<td><button type="button" data-action="pick-day" data-day="' + key + '"' + (key === todayKey ? ' class="today"' : '') +
+          ' aria-pressed="' + (S.day === key) + '" aria-label="' + i + ' ' + App.MONTHS_FULL[mo] + (n ? ' มี ' + n + ' เวร' : ' ไม่มีเวร') + '">' + i +
+          (n ? '<span class="dot" aria-hidden="true">● ' + n + '</span>' : '') + '</button></td>');
+      }
+      while (cells.length % 7) cells.push('<td></td>');
+      var rows = '';
+      for (i = 0; i < cells.length; i += 7) rows += '<tr>' + cells.slice(i, i + 7).join('') + '</tr>';
+      head += '<table class="cal"><thead><tr>' + App.DAYS.map(function (d) { return '<th scope="col">' + d + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table>';
+      if (S.day) {
+        list = list.filter(function (d) { return d.date === S.day; });
+        head += '<h2 class="date-head">' + App.fmtDate(S.day) + '</h2>';
+      } else {
+        return head + '<p class="hint" style="margin-top:12px">แตะวันที่เพื่อดูรายละเอียดเวรของวันนั้น</p>';
+      }
+    }
+    if (!list.length) return head + '<div class="card">' + App.empty('📭', 'ไม่พบเวรตามเงื่อนไขที่เลือก') + '</div>';
+    var out = head, last = '';
+    list.forEach(function (d) {
+      if (S.view === 'list' && d.date !== last) { out += '<h2 class="date-head">' + App.fmtDateLong(d.date) + '</h2>'; last = d.date; }
+      out += '<div style="margin-bottom:8px">' + App.dutyCard(d, true) + '</div>';
+    });
+    return out;
+  }
+  function redrawSchedule() { if (schedRoot) { schedRoot.querySelector('#sched-body').innerHTML = scheduleBody(); } }
+
+  App.route('/m/schedule', 'member', function () {
+    var t = App.today();
+    S = { view: 'list', status: 'ทั้งหมด', zone: 'all', month: new Date(t.getFullYear(), t.getMonth(), 1), day: null };
+    var html = '<h1>ตารางเวรของฉัน</h1>' +
+      App.seg('sched-view', [['list', 'รายการ'], ['cal', 'ปฏิทิน']], 'list') +
+      '<div class="grid cols-2" style="margin-bottom:12px">' +
+      '<div><label class="visually-hidden" for="flt-status">กรองตามสถานะ</label><select id="flt-status">' +
+      STATUS_OPTS.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></div>' +
+      '<div><label class="visually-hidden" for="flt-zone">กรองตามพื้นที่</label><select id="flt-zone"><option value="all">ทุกพื้นที่</option>' +
+      App.data.zones.filter(function (z) { return z.status === 'ใช้งาน'; }).map(function (z) { return '<option value="' + z.id + '">' + esc(z.name) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div id="sched-body">' + scheduleBody() + '</div>';
+    return {
+      title: 'ตารางเวร', nav: 'schedule', html: html,
+      mount: function (root) {
+        schedRoot = root;
+        root.querySelector('#flt-status').addEventListener('change', function (e) { S.status = e.target.value; redrawSchedule(); });
+        root.querySelector('#flt-zone').addEventListener('change', function (e) { S.zone = e.target.value; redrawSchedule(); });
+      }
+    };
+  });
+  App.segHandlers['sched-view'] = function (v) { S.view = v; S.day = null; redrawSchedule(); };
+  App.actions['sched-month'] = function (el) { S.month = new Date(S.month.getFullYear(), S.month.getMonth() + (+el.getAttribute('data-delta')), 1); S.day = null; redrawSchedule(); };
+  App.actions['pick-day'] = function (el) { var k = el.getAttribute('data-day'); S.day = S.day === k ? null : k; redrawSchedule(); };
+
+  /* ---------- M04 รายละเอียดเวร ---------- */
+  function checkinReason(d) {
+    if (d.status === 'กำลังจะถึง') return 'เริ่มบันทึกงานได้เมื่อถึงวันทำเวร';
+    if (d.status === 'ขาดเวร') return 'เวรนี้เลยกำหนดแล้ว';
+    return 'เวรนี้ส่งหลักฐานแล้วหรือสิ้นสุดแล้ว';
+  }
+  App.route('/m/duty/:id', 'member', function (p) {
+    var d = App.duty(p.id);
+    if (!d || d.member !== App.data.me) return null;
+    var z = App.zone(d.zone);
+    var html = '<div class="stack"><div class="card"><dl class="kv">' +
+      '<dt>วันที่</dt><dd>' + App.fmtDateLong(d.date) + '</dd><dt>เวลา</dt><dd>' + timeRange(d) + '</dd>' +
+      '<dt>พื้นที่</dt><dd>' + esc(z.name) + ' · ' + esc(z.desc) + '</dd><dt>ผู้รับผิดชอบ</dt><dd>คุณ</dd>' +
+      '<dt>สถานะ</dt><dd>' + App.badge(d.status) + '</dd></dl></div>' +
+      '<div class="card"><h2>รายละเอียดงาน</h2><ul>' + (App.data.tasks[d.zone] || []).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+      '<p class="hint">รายการงานเป็นตัวอย่างเพื่อแสดงรูปแบบ — Requirements ยังไม่กำหนด Checklist ต่อพื้นที่</p></div>' +
+      '<div class="btn-group">' +
+      (App.canCheckin(d) ? '<a class="btn block" href="#/m/checkin/' + d.id + '">บันทึกการทำเวร</a>' : '<button class="btn block" disabled>บันทึกการทำเวร</button>') +
+      (App.canCheckin(d) ? '' : '<p class="hint">' + checkinReason(d) + '</p>') +
+      (App.canSwap(d) ? '<a class="btn secondary block" href="#/m/swap/new/' + d.id + '">ขอสลับเวร</a>' : '<button class="btn secondary block" disabled>ขอสลับเวร</button>') +
+      (App.canSwap(d) ? '' : '<p class="hint">ขอสลับได้เฉพาะเวรที่ยังไม่สิ้นสุด</p>') + '</div></div>';
+    return { title: 'รายละเอียดเวร', nav: 'schedule', back: '#/m/schedule', html: html };
+  });
+
+  /* ---------- M08 เครดิตของฉัน ---------- */
+  var creditFilter = 'all';
+  function creditList() {
+    var l = App.data.credits.filter(function (c) { return creditFilter === 'all' || (creditFilter === 'plus' ? c.amount > 0 : c.amount < 0); })
+      .sort(function (a, b) { return b.date.localeCompare(a.date); });
+    if (!l.length) return App.empty('📭', 'ยังไม่มีรายการ');
+    return l.map(function (c) {
+      return '<div class="tx"><span class="amt ' + (c.amount > 0 ? 'plus' : 'minus') + '">' + (c.amount > 0 ? '+' : '') + c.amount + '</span>' +
+        '<div><div>' + esc(c.reason) + '</div><div class="small muted">' + App.fmtDate(c.date) + ' · ' + (c.amount > 0 ? 'ได้รับ' : 'ถูกหัก') + '</div></div></div>';
+    }).join('');
+  }
+  App.route('/m/credits', 'member', function () {
+    creditFilter = 'all';
+    return {
+      title: 'เครดิตของฉัน', nav: 'rewards', back: '#/m/home',
+      html: '<div class="stack"><div class="balance"><span>เครดิตคงเหลือ</span><span class="num">' + App.balance() + '</span><span>แต้ม</span></div>' +
+        '<p class="hint">ตัวเลขและเหตุผลเป็นข้อมูลตัวอย่าง ไม่ใช่กติกาคะแนนที่กำหนดแล้ว</p>' +
+        App.seg('credit-f', [['all', 'ทั้งหมด'], ['plus', 'ได้รับ'], ['minus', 'ถูกหัก']], 'all') +
+        '<div class="card" id="credit-list">' + creditList() + '</div>' +
+        '<a class="btn block" href="#/m/rewards">ไปยังร้านค้ารางวัล</a></div>'
+    };
+  });
+  App.segHandlers['credit-f'] = function (v) { creditFilter = v; document.getElementById('credit-list').innerHTML = creditList(); };
+
+  /* ---------- M09 ร้านค้ารางวัล ---------- */
+  var rw = { q: '', cat: 'all' };
+  function rewardList() {
+    var bal = App.balance();
+    var l = App.data.rewards.filter(function (r) {
+      return (rw.cat === 'all' || r.cat === rw.cat) && r.name.indexOf(rw.q.trim()) >= 0;
+    });
+    if (!l.length) return App.empty('🔍', 'ไม่พบของรางวัลที่ค้นหา');
+    return '<div class="grid auto">' + l.map(function (r) {
+      var short = r.cost - bal;
+      return '<div class="card reward"><div class="thumb" aria-hidden="true">' + r.icon + '</div><div class="grow"><strong>' + esc(r.name) + '</strong>' +
+        '<div>ใช้ ' + r.cost + ' เครดิต</div>' +
+        (r.stock === 0 ? '<div class="small" style="color:var(--c-bad)">หมดสต็อก</div>' : short > 0 ? '<div class="small" style="color:var(--c-warn)">เครดิตไม่พอ ขาดอีก ' + short + '</div>' : '<div class="small" style="color:var(--c-ok)">แลกได้</div>') +
+        '<a class="btn secondary small" style="margin-top:6px" href="#/m/rewards/' + r.id + '">ดูรายละเอียด</a></div></div>';
+    }).join('') + '</div>';
+  }
+  App.route('/m/rewards', 'member', function () {
+    rw = { q: '', cat: 'all' };
+    return {
+      title: 'ร้านค้ารางวัล', nav: 'rewards', back: null,
+      html: '<div class="stack"><div class="card row between"><span>เครดิตของฉัน: <strong>' + App.balance() + ' แต้ม</strong></span><a href="#/m/credits">ดูประวัติ</a></div>' +
+        '<div><label class="visually-hidden" for="rw-q">ค้นหารางวัล</label><input id="rw-q" type="search" placeholder="ค้นหารางวัล..."></div>' +
+        App.seg('rw-cat', [['all', 'ทั้งหมด'], ['อุปกรณ์', 'อุปกรณ์'], ['สิทธิพิเศษ', 'สิทธิพิเศษ']], 'all') +
+        '<div id="rw-list">' + rewardList() + '</div></div>',
+      mount: function (root) {
+        root.querySelector('#rw-q').addEventListener('input', function (e) { rw.q = e.target.value; root.querySelector('#rw-list').innerHTML = rewardList(); });
+      }
+    };
+  });
+  App.segHandlers['rw-cat'] = function (v) { rw.cat = v; document.getElementById('rw-list').innerHTML = rewardList(); };
+
+  /* ---------- M10 รายละเอียดและยืนยันแลกรางวัล ---------- */
+  App.route('/m/rewards/:id', 'member', function (p) {
+    var r = App.reward(p.id);
+    if (!r) return null;
+    var bal = App.balance(), short = r.cost - bal;
+    var blocked = r.stock === 0 ? 'ของรางวัลนี้หมดสต็อก' : short > 0 ? 'เครดิตไม่พอ ขาดอีก ' + short + ' เครดิต' : '';
+    return {
+      title: 'รายละเอียดรางวัล', nav: 'rewards', back: '#/m/rewards',
+      html: '<div class="stack"><div class="card"><div class="reward"><div class="thumb big" aria-hidden="true">' + r.icon + '</div></div>' +
+        '<h1 style="margin-top:12px">' + esc(r.name) + '</h1><p>' + esc(r.desc) + '</p>' +
+        '<dl class="kv"><dt>ใช้เครดิต</dt><dd>' + r.cost + ' แต้ม</dd><dt>เครดิตของคุณ</dt><dd>' + bal + ' แต้ม</dd><dt>คงเหลือ</dt><dd>' + (r.stock ? r.stock + ' ชิ้น (ตัวอย่าง)' : 'หมด') + '</dd></dl></div>' +
+        '<button class="btn block" type="button" data-action="redeem" data-id="' + r.id + '"' + (blocked ? ' disabled' : '') + '>แลกรางวัล</button>' +
+        (blocked ? '<p class="field-error">' + blocked + '</p>' : '') +
+        '<p class="hint">กติกาว่าจะกันเครดิตทันทีเมื่อส่งคำขอ หรือหักเมื่ออนุมัติ ยังไม่ได้กำหนด (Design ข้อ 5.11)</p></div>'
+    };
+  });
+  App.actions.redeem = function (el) {
+    var r = App.reward(el.getAttribute('data-id'));
+    App.confirm({
+      title: 'ยืนยันแลกรางวัล', confirmLabel: 'ยืนยันแลก',
+      body: '<p>ยืนยันใช้ <strong>' + r.cost + ' เครดิต</strong> แลก “' + esc(r.name) + '” หรือไม่?</p>',
+      onConfirm: function () {
+        App.sendToServer({ endpoint: 'redeem', fields: { reward: r.id }, what: 'ส่งคำขอแลกรางวัล',
+          rows: [['ของรางวัล', r.name], ['เครดิตที่ใช้', r.cost + ' แต้ม'], ['สถานะที่จะเห็นเมื่อมี Backend', 'รอ Admin อนุมัติ']] });
+      }
+    });
+  };
+
+  /* ---------- M11 การแจ้งเตือน (ใช้ร่วมกับ Admin) ---------- */
+  var notifFilter = 'all', notifSource = 'member';
+  function notifList() {
+    var src = notifSource === 'admin' ? App.data.adminNotifications : App.data.notifications;
+    var l = src.filter(function (n) { return notifFilter === 'all' || n.unread; });
+    if (!l.length) return App.empty('🔔', 'ไม่มีการแจ้งเตือน');
+    return '<div class="card" style="padding:0">' + l.map(function (n) {
+      return '<a class="notif' + (n.unread ? ' unread' : '') + '" href="' + n.link + '"><span class="dot" aria-hidden="true">' + (n.unread ? '●' : '○') + '</span>' +
+        '<span><span class="visually-hidden">' + (n.unread ? 'ยังไม่อ่าน: ' : 'อ่านแล้ว: ') + '</span>' + esc(n.text) +
+        (n.sub ? '<br><span class="small muted">' + esc(n.sub) + '</span>' : '') + '<br><span class="small muted">' + App.fmtDate(n.date) + '</span></span></a>';
+    }).join('') + '</div>';
+  }
+  function notifPage(source, nav, back) {
+    notifFilter = 'all'; notifSource = source;
+    return { title: 'การแจ้งเตือน', nav: nav, back: back,
+      html: '<div class="stack">' + App.seg('notif-f', [['all', 'ทั้งหมด'], ['unread', 'ยังไม่อ่าน']], 'all') + '<div id="notif-list">' + notifList() + '</div>' +
+        '<p class="hint">แจ้งเตือนภายในเว็บเท่านั้น ช่องทางอื่นและเวลาแจ้งล่วงหน้ายังต้องกำหนด</p></div>' };
+  }
+  App.route('/m/notifications', 'member', function () { return notifPage('member', 'home', '#/m/home'); });
+  App.route('/a/notifications', 'admin', function () { return notifPage('admin', 'notifications', null); });
+  App.segHandlers['notif-f'] = function (v) { notifFilter = v; document.getElementById('notif-list').innerHTML = notifList(); };
+
+  /* ---------- M12 โปรไฟล์ ---------- */
+  App.route('/m/profile', 'member', function () {
+    var me = App.member(App.data.me);
+    return {
+      title: 'โปรไฟล์ของฉัน', nav: 'profile',
+      html: '<div class="stack"><div class="card center"><div class="logo" aria-hidden="true">👤</div><h1>' + esc(me.name) + '</h1><p>บทบาท: Member</p></div>' +
+        '<div class="card"><h2>ข้อมูลบัญชี</h2><dl class="kv"><dt>ชื่อผู้ใช้</dt><dd>' + esc(me.username) + '</dd><dt>อีเมล</dt><dd>' + esc(me.email) + '</dd></dl>' +
+        '<p class="hint">การแก้ไขข้อมูลส่วนบุคคลและการตั้งค่าการแจ้งเตือนยังไม่เปิดให้ใช้ — ต้องตกลงขอบเขตก่อน</p></div>' +
+        '<button type="button" class="btn secondary block" data-action="logout">ออกจากระบบ</button></div>'
+    };
+  });
+})();
+
+</script>
+  <script>
+/* views-member-actions.js — หน้าจอ Member ที่เป็น "ฟอร์ม/การกระทำ": M05 ขอสลับเวร, M06 กล่องคำขอสลับเวร, M07 Check-in + รูปภาพ
+   ทุกปุ่มยืนยันจบที่ App.demoResult(...) — ไม่มีการเปลี่ยนข้อมูล/สถานะ เพราะยังไม่มี Backend */
+(function () {
+  'use strict';
+  var App = window.App, esc = App.esc, V = App.V;
+
+  function dutyLine(d) {
+    var z = App.zone(d.zone);
+    return App.fmtDate(d.date) + ' · ' + App.timeRange(d) + ' · ' + z.name;
+  }
+
+  /* ---------- M06 กล่องคำขอสลับเวร ---------- */
+  var swapTab = 'received';
+  function swapCard(s) {
+    var recv = s.to === App.data.me;
+    var other = App.member(recv ? s.from : s.to);
+    var mine = App.duty(recv ? s.toDuty : s.fromDuty), theirs = App.duty(recv ? s.fromDuty : s.toDuty);
+    return '<div class="card"><div class="row between"><strong>' + (recv ? esc(other.name) + ' ขอให้คุณสลับเวร' : 'คุณขอสลับกับ ' + esc(other.name)) + '</strong>' + App.badge(s.status) + '</div>' +
+      '<dl class="kv" style="margin-top:8px"><dt>เวรเดิมของคุณ</dt><dd>' + esc(dutyLine(mine)) + '</dd><dt>เวรใหม่ที่จะได้</dt><dd>' + esc(dutyLine(theirs)) + '</dd><dt>ส่งเมื่อ</dt><dd>' + App.fmtDate(s.sent) + '</dd></dl>' +
+      '<a class="btn secondary small" style="margin-top:8px" href="#/m/swaps/' + s.id + '">ดูรายละเอียด</a></div>';
+  }
+  function swapList() {
+    var l = App.data.swaps.filter(function (s) { return swapTab === 'received' ? s.to === App.data.me : s.from === App.data.me; });
+    return l.length ? '<div class="stack">' + l.map(swapCard).join('') + '</div>' : App.empty('📭', 'ยังไม่มีคำขอ');
+  }
+  App.route('/m/swaps', 'member', function () {
+    swapTab = 'received';
+    var swappable = App.myDuties().filter(App.canSwap).sort(App.byDateTime);
+    return {
+      title: 'สลับเวร', nav: 'swaps',
+      html: '<div class="stack-lg"><section aria-labelledby="inbox-h"><h2 id="inbox-h">คำขอสลับเวร</h2>' +
+        App.seg('swap-tab', [['received', 'ที่ฉันได้รับ'], ['sent', 'ที่ฉันส่ง']], 'received') + '<div id="swap-list">' + swapList() + '</div></section>' +
+        '<section aria-labelledby="new-h"><h2 id="new-h">ขอสลับเวรใหม่</h2><p class="muted small">เลือกเวรของคุณที่ต้องการสลับ</p>' +
+        (swappable.length ? '<div class="stack">' + swappable.map(function (d) {
+          return '<a class="card card-link row between" href="#/m/swap/new/' + d.id + '"><span>' + esc(dutyLine(d)) + '</span><span aria-hidden="true">›</span></a>';
+        }).join('') + '</div>' : App.empty('📭', 'ไม่มีเวรที่สลับได้')) + '</section></div>'
+    };
+  });
+  App.segHandlers['swap-tab'] = function (v) { swapTab = v; document.getElementById('swap-list').innerHTML = swapList(); };
+
+  /* รายละเอียดคำขอ + ยืนยัน/ปฏิเสธ */
+  App.route('/m/swaps/:id', 'member', function (p) {
+    var s = App.byId(App.data.swaps, p.id);
+    if (!s || (s.to !== App.data.me && s.from !== App.data.me)) return null;
+    var recv = s.to === App.data.me, other = App.member(recv ? s.from : s.to);
+    var mine = App.duty(recv ? s.toDuty : s.fromDuty), theirs = App.duty(recv ? s.fromDuty : s.toDuty);
+    var canAnswer = recv && s.status === 'รอการตอบรับ';
+    return {
+      title: 'รายละเอียดคำขอ', nav: 'swaps', back: '#/m/swaps',
+      html: '<div class="stack"><div class="card"><div class="row between"><strong>' + (recv ? esc(other.name) + ' ขอให้คุณสลับเวร' : 'คุณขอสลับกับ ' + esc(other.name)) + '</strong>' + App.badge(s.status) + '</div>' +
+        '<dl class="kv" style="margin-top:8px"><dt>เวรเดิมของคุณ</dt><dd>' + esc(dutyLine(mine)) + '</dd><dt>เวรใหม่ที่จะได้</dt><dd>' + esc(dutyLine(theirs)) + '</dd>' +
+        '<dt>ส่งเมื่อ</dt><dd>' + App.fmtDate(s.sent) + '</dd><dt>หมายเหตุ</dt><dd>' + (s.note ? esc(s.note) : '–') + '</dd></dl></div>' +
+        (canAnswer
+          ? '<div class="btn-group inline"><button class="btn" type="button" data-action="swap-accept" data-id="' + s.id + '">ยืนยันสลับเวร</button>' +
+            '<button class="btn danger secondary" type="button" data-action="swap-reject" data-id="' + s.id + '">ปฏิเสธ</button></div>'
+          : '<p class="hint">' + (recv ? 'คำขอนี้ตอบแล้วหรือสิ้นสุดแล้ว' : 'รอผู้รับตอบคำขอ — การยกเลิกคำขอยังไม่ได้กำหนดกติกา') + '</p>') + '</div>'
+    };
+  });
+  App.actions['swap-accept'] = function (el) {
+    var s = App.byId(App.data.swaps, el.getAttribute('data-id')), other = App.member(s.from);
+    App.confirm({
+      title: 'ยืนยันสลับเวร', confirmLabel: 'ยืนยันสลับเวร',
+      body: '<p>คุณจะสลับเวรกับ ' + esc(other.name) + '</p><dl class="kv"><dt>เวรเดิม</dt><dd>' + esc(dutyLine(App.duty(s.toDuty))) + '</dd><dt>เวรใหม่</dt><dd>' + esc(dutyLine(App.duty(s.fromDuty))) + '</dd></dl>',
+      onConfirm: function () { App.sendToServer({ endpoint: 'swap-response', fields: { id: s.id, decision: 'accept' }, what: 'ยืนยันการสลับเวร', rows: [['สลับกับ', other.name], ['สิ่งที่จะเกิดเมื่อมี Backend', 'ตารางของทั้งสองฝ่ายถูกปรับและแจ้งผล']] }); }
+    });
+  };
+  App.actions['swap-reject'] = function (el) {
+    var s = App.byId(App.data.swaps, el.getAttribute('data-id')), other = App.member(s.from);
+    App.modal({
+      title: 'ปฏิเสธคำขอสลับเวร',
+      body: '<form id="reject-form" novalidate>' + App.field({ name: 'reason', label: 'เหตุผลที่ปฏิเสธ', type: 'textarea', required: true, hint: '3–200 ตัวอักษร' }) + '</form>',
+      actions: [{ label: 'ยกเลิก', cls: 'secondary' }, {
+        label: 'ยืนยันปฏิเสธ', cls: 'danger',
+        onClick: function (close) {
+          var r = App.validate(document.getElementById('reject-form'), { reason: [V.required('กรุณาระบุเหตุผล'), V.minLen(3, 'เหตุผลสั้นเกินไป (อย่างน้อย 3 ตัวอักษร)'), V.maxLen(200, 'เหตุผลยาวเกิน 200 ตัวอักษร')] });
+          if (!r.ok) return;
+          close();
+          App.sendToServer({ endpoint: 'swap-response', fields: { id: s.id, decision: 'reject', reason: r.values.reason }, what: 'ปฏิเสธคำขอ', rows: [['คำขอจาก', other.name], ['เหตุผล', r.values.reason.trim()]] });
+        }
+      }]
+    });
+  };
+
+  /* ---------- M05 ส่งคำขอสลับเวร ---------- */
+  App.route('/m/swap/new/:id', 'member', function (p) {
+    var d = App.duty(p.id);
+    if (!d || d.member !== App.data.me) return null;
+    if (!App.canSwap(d)) return { title: 'ขอสลับเวร', nav: 'swaps', back: '#/m/duty/' + d.id, html: '<div class="card">' + App.empty('🔒', 'เวรนี้ไม่สามารถขอสลับได้ (สถานะ: ' + d.status + ')') + '</div>' };
+    var cands = App.data.duties.filter(function (x) {
+      var m = App.member(x.member);
+      return x.member !== App.data.me && x.status === 'กำลังจะถึง' && m.status === 'ใช้งาน' && m.role === 'Member';
+    }).sort(App.byDateTime);
+    var form = '<form id="swap-form" novalidate class="stack">' +
+      '<div class="card"><h2>เวรของฉัน</h2><dl class="kv"><dt>วันที่</dt><dd>' + App.fmtDate(d.date) + '</dd><dt>เวลา</dt><dd>' + App.timeRange(d) + '</dd><dt>พื้นที่</dt><dd>' + esc(App.zone(d.zone).name) + '</dd></dl></div>' +
+      '<div class="field"><label for="swap-q">ค้นหาสมาชิก</label><input id="swap-q" type="search" placeholder="พิมพ์ชื่อสมาชิก..."></div>' +
+      (cands.length ? App.choiceGroup({
+        name: 'target', label: 'เลือกสมาชิกและเวรที่ต้องการสลับ', type: 'radio', required: true,
+        hint: 'แสดงเฉพาะเวรที่ยังไม่ถึงกำหนด — เกณฑ์ที่แน่นอนยังต้องยืนยันกับเจ้าของระบบ',
+        items: cands.map(function (x) { return { value: x.id, html: '<strong class="cand-name">' + esc(App.member(x.member).name) + '</strong><br><span class="small">' + esc(dutyLine(x)) + '</span>' }; })
+      }) : App.empty('📭', 'ยังไม่มีเวรที่สลับได้')) +
+      App.field({ name: 'note', label: 'หมายเหตุ (ไม่บังคับ)', type: 'textarea', hint: 'ไม่เกิน 200 ตัวอักษร' }) +
+      '<button class="btn block" type="submit"' + (cands.length ? '' : ' disabled') + '>ส่งคำขอสลับเวร</button></form>';
+    return {
+      title: 'ขอเปลี่ยนเวร', nav: 'swaps', back: '#/m/duty/' + d.id, html: form,
+      mount: function (root) {
+        root.querySelector('#swap-q').addEventListener('input', function (e) {
+          var q = e.target.value.trim();
+          root.querySelectorAll('label.choice').forEach(function (l) { l.style.display = l.textContent.indexOf(q) >= 0 ? '' : 'none'; });
+        });
+        root.querySelector('#swap-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var form = e.target;
+          var r = App.validate(e.target, {
+            target: [V.required('กรุณาเลือกสมาชิกและเวรที่ต้องการสลับ')],
+            note: [V.maxLen(200, 'หมายเหตุยาวเกิน 200 ตัวอักษร')]
+          });
+          if (!r.ok) return;
+          var t = App.duty(r.values.target), tm = App.member(t.member);
+          App.confirm({
+            title: 'ยืนยันส่งคำขอสลับเวร', confirmLabel: 'ส่งคำขอ',
+            body: '<dl class="kv"><dt>เวรของคุณ</dt><dd>' + esc(dutyLine(d)) + '</dd><dt>สลับกับ</dt><dd>' + esc(tm.name) + '<br>' + esc(dutyLine(t)) + '</dd></dl>',
+            onConfirm: function () {
+              App.sendToServer({ endpoint: 'swap-request', form: form, fields: { duty: d.id, target: r.values.target, note: r.values.note },
+                what: 'ส่งคำขอสลับเวร', rows: [['สลับกับ', tm.name], ['เวรที่จะได้รับ', dutyLine(t)], ['หมายเหตุ', r.values.note.trim() || '–'], ['สถานะที่จะเห็นเมื่อมี Backend', 'รอการตอบรับ']] });
+            }
+          });
+        });
+      }
+    };
+  });
+
+  /* ---------- M07 Check-in และส่งรูปภาพหลักฐาน ---------- */
+  var ci = null, seq = 0;
+  var GROUPS = [['before', 'รูปภาพก่อนทำ (ไม่บังคับ)'], ['after', 'รูปภาพหลังทำ/ขณะทำ (ต้องมีอย่างน้อย 1 รูป)']];
+
+  function drawPhotos(root) {
+    GROUPS.forEach(function (g) {
+      var box = root.querySelector('#photos-' + g[0]);
+      box.innerHTML = ci.items[g[0]].map(function (it) {
+        if (it.state === 'busy') return '<div class="photo"><div class="placeholder-img">กำลังบีบอัด...</div></div>';
+        if (it.state === 'err') return '<div class="photo err" role="alert"><div class="small">' + esc(it.name) + '</div><strong class="small">อัปโหลดไม่สำเร็จ: ' + esc(it.msg) + '</strong><button type="button" class="rm" data-action="rm-photo" data-group="' + g[0] + '" data-id="' + it.id + '">ลบ / เลือกใหม่</button></div>';
+        return '<div class="photo"><img src="' + it.res.url + '" alt="ตัวอย่างภาพ ' + esc(it.name) + '"><div>' + App.fmtBytes(it.res.originalBytes) + ' → ' + App.fmtBytes(it.res.bytes) + '</div><button type="button" class="rm" data-action="rm-photo" data-group="' + g[0] + '" data-id="' + it.id + '">ลบภาพ</button></div>';
+      }).join('');
+      root.querySelector('#count-' + g[0]).textContent = ci.items[g[0]].length + '/' + App.IMAGE_POLICY.maxPerGroup;
+    });
+  }
+
+  function addFiles(root, group, files) {
+    var P = App.IMAGE_POLICY;
+    Array.prototype.forEach.call(files, function (file) {
+      if (ci.items[group].length >= P.maxPerGroup) { App.toast('เพิ่มรูปได้สูงสุด ' + P.maxPerGroup + ' รูปต่อหมวด'); return; }
+      var it = { id: ++seq, name: file.name || 'ภาพจากกล้อง', state: 'busy' };
+      ci.items[group].push(it);
+      drawPhotos(root);
+      App.compressImage(file).then(function (res) { it.state = 'ok'; it.res = res; }, function (err) { it.state = 'err'; it.msg = err.message; })
+        .then(function () { if (ci) drawPhotos(root); });
+    });
+  }
+
+  App.route('/m/checkin/:id', 'member', function (p) {
+    var d = App.duty(p.id);
+    if (!d || d.member !== App.data.me) return null;
+    var z = App.zone(d.zone);
+    var head = '<div class="card"><dl class="kv"><dt>พื้นที่</dt><dd>' + esc(z.name) + '</dd><dt>วันที่</dt><dd>' + App.fmtDate(d.date) + '</dd><dt>สถานะ</dt><dd>' + App.badge(d.status) + '</dd></dl></div>';
+    if (!App.canCheckin(d)) {
+      return { title: 'บันทึกงาน', nav: 'schedule', back: '#/m/duty/' + d.id, html: '<div class="stack">' + head + '<div class="card">' + App.empty('🔒', 'เวรนี้ยังไม่อยู่ในช่วงที่บันทึกงานได้ (สถานะ: ' + d.status + ')') + '</div></div>' };
+    }
+    ci = { time: null, items: { before: [], after: [] } };
+    var P = App.IMAGE_POLICY;
+    var groupsHtml = GROUPS.map(function (g) {
+      return '<section class="card" aria-labelledby="g-' + g[0] + '"><div class="row between"><h2 id="g-' + g[0] + '">' + g[1] + '</h2><span class="small muted" id="count-' + g[0] + '">0/' + P.maxPerGroup + '</span></div>' +
+        // ใช้ <label> ครอบ <input type=file> โดยตรง (ไม่ใช้ปุ่ม + .click() ผ่านโค้ด) เพื่อให้เปิดกล้อง/แกลเลอรีได้เสถียรบนเบราว์เซอร์มือถือ
+        '<div class="btn-group inline">' +
+        '<label class="btn secondary">📷 ถ่ายภาพ<input type="file" class="visually-hidden" id="file-' + g[0] + '-1" accept="image/*" capture="environment"></label>' +
+        '<label class="btn secondary">🖼️ เลือกจากเครื่อง<input type="file" class="visually-hidden" id="file-' + g[0] + '-0" accept="image/*" multiple></label></div>' +
+        '<div class="photo-grid" id="photos-' + g[0] + '" aria-live="polite"></div></section>';
+    }).join('');
+    var html = '<div class="stack">' + head +
+      '<div class="notice info">ภาพจะถูกบีบอัดในเบราว์เซอร์เพื่อให้ไฟล์เล็กลง แต่<strong>ยังไม่ถูกอัปโหลดไปที่ใด</strong> (ยังไม่มี Backend) รองรับ JPG/PNG/WebP ไม่เกิน ' + App.fmtBytes(P.maxOriginalBytes) + ' ต่อไฟล์</div>' +
+      '<div class="card"><button type="button" class="btn block" id="btn-checkin" data-action="do-checkin">Check-in / เริ่มทำงาน</button>' +
+      '<p class="small" id="checkin-time" style="margin:8px 0 0">เวลา Check-in: --:--</p></div>' + groupsHtml +
+      '<div id="ci-error" class="form-alert" role="alert" hidden></div>' +
+      '<button type="button" class="btn block" data-action="submit-evidence">ส่งหลักฐาน</button></div>';
+    return {
+      title: 'บันทึกงาน', nav: 'schedule', back: '#/m/duty/' + d.id, html: html,
+      mount: function (root) {
+        ci.root = root; ci.duty = d;
+        GROUPS.forEach(function (g) {
+          [1, 0].forEach(function (cam) {
+            var inp = root.querySelector('#file-' + g[0] + '-' + cam);
+            inp.addEventListener('change', function () { addFiles(root, g[0], inp.files); inp.value = ''; });
+          });
+        });
+        drawPhotos(root);
+      }
+    };
+  });
+
+  App.actions['do-checkin'] = function (el) {
+    var n = new Date();
+    ci.time = App.pad(n.getHours()) + ':' + App.pad(n.getMinutes());
+    document.getElementById('checkin-time').textContent = 'เวลา Check-in: ' + ci.time + ' (เวลาจากเครื่องของคุณ — ยังไม่ได้บันทึกเข้าระบบ)';
+    el.textContent = '✓ Check-in แล้ว'; el.disabled = true;
+    document.getElementById('ci-error').hidden = true;
+  };
+  App.actions['rm-photo'] = function (el) {
+    var g = el.getAttribute('data-group'), id = +el.getAttribute('data-id');
+    ci.items[g] = ci.items[g].filter(function (it) { if (it.id === id && it.res) URL.revokeObjectURL(it.res.url); return it.id !== id; });
+    drawPhotos(ci.root);
+  };
+  App.actions['submit-evidence'] = function () {
+    var err = document.getElementById('ci-error'), all = ci.items.before.concat(ci.items.after), msg = null;
+    var okAfter = ci.items.after.filter(function (i) { return i.state === 'ok'; });
+    if (!ci.time) msg = 'กรุณากด Check-in ก่อนส่งหลักฐาน';
+    else if (all.some(function (i) { return i.state === 'busy'; })) msg = 'กำลังบีบอัดภาพ กรุณารอสักครู่';
+    else if (all.some(function (i) { return i.state === 'err'; })) msg = 'มีภาพที่ใช้ไม่ได้ กรุณาลบหรือเลือกภาพใหม่';
+    else if (!okAfter.length) msg = 'กรุณาแนบรูปภาพหลังทำ/ขณะทำอย่างน้อย 1 รูป';
+    err.hidden = !msg; err.textContent = msg || '';
+    if (msg) { App.toast(msg); return; }
+    var okBefore = ci.items.before.length, bytes = all.reduce(function (s, i) { return s + i.res.bytes; }, 0);
+    App.confirm({
+      title: 'ยืนยันส่งหลักฐาน', confirmLabel: 'ส่งหลักฐาน',
+      body: '<p>ส่งหลักฐานเวร ' + esc(App.zone(ci.duty.zone).name) + ' วันที่ ' + App.fmtDate(ci.duty.date) + ' หรือไม่?</p>',
+      onConfirm: function () {
+        /* แนบไฟล์ภาพที่บีบอัดแล้ว (Blob) ไปกับฟอร์ม — PHP จะตรวจชนิดไฟล์จากเนื้อไฟล์จริง */
+        var toFiles = function (g) { return ci.items[g].filter(function (i) { return i.state === 'ok'; }).map(function (i, n) { return { blob: i.res.blob, name: g + '-' + (n + 1) + '.jpg' }; }); };
+        App.sendToServer({ endpoint: 'evidence', fields: { duty: ci.duty.id, checkin_time: ci.time }, files: { before: toFiles('before'), after: toFiles('after') },
+          what: 'ส่งหลักฐาน', rows: [['เวลา Check-in', ci.time], ['ภาพก่อนทำ', okBefore + ' รูป'], ['ภาพหลังทำ/ขณะทำ', okAfter.length + ' รูป'], ['ขนาดรวมหลังบีบอัด', App.fmtBytes(bytes)], ['สถานะที่จะเห็นเมื่อมี Backend', 'ส่งหลักฐานแล้ว / รอตรวจ']] });
+      }
+    });
+  };
+})();
+
+</script>
+  <script>
+/* views-admin.js — Admin: A01 ภาพรวม, A04 สร้างตารางเวรอัตโนมัติ, A05 ตรวจหลักฐาน, A08 รายงาน */
+(function () {
+  'use strict';
+  var App = window.App, esc = App.esc, V = App.V;
+
+  function pendingEvidence() { return App.data.evidence.filter(function (e) { return e.status === 'รอตรวจ'; }); }
+  function pendingRedeems() { return App.data.redeems.filter(function (r) { return r.status === 'รออนุมัติ'; }); }
+
+  /* ---------- A01 Dashboard ---------- */
+  App.route('/a/home', 'admin', function () {
+    var st = App.data.adminStats, pe = pendingEvidence().length, pr = pendingRedeems().length;
+    function tile(label, n, href) { return '<a class="card card-link stat" href="' + href + '"><span class="small muted">' + label + '</span><span class="num">' + n + '</span></a>'; }
+    return {
+      title: 'ภาพรวมผู้ดูแล', nav: 'home',
+      html: '<div class="stack-lg"><div class="grid cols-4">' + tile('เวรวันนี้', st.todayDuties, '#/a/generate') + tile('รอตรวจหลักฐาน', pe, '#/a/review') +
+        tile('ขาด/ค้าง', st.overdue, '#/a/reports') + tile('รอแลกรางวัล', pr, '#/a/rewards') + '</div>' +
+        '<p class="hint">ตัวเลข “เวรวันนี้” และ “ขาด/ค้าง” เป็นข้อมูลตัวอย่าง ส่วนรอตรวจ/รอแลกรางวัลนับจากรายการจำลอง</p>' +
+        '<section class="card"><h2>งานที่ต้องจัดการ</h2><ul class="todo-list">' +
+        '<li><a href="#/a/review"><span>ตรวจหลักฐาน ' + pe + ' รายการ</span><span aria-hidden="true">›</span></a></li>' +
+        '<li><a href="#/a/rewards"><span>อนุมัติแลกรางวัล ' + pr + ' รายการ</span><span aria-hidden="true">›</span></a></li></ul></section>' +
+        '<section class="card"><h2>ทางลัด</h2><div class="btn-group inline">' +
+        '<a class="btn secondary" href="#/a/members">สมาชิก</a><a class="btn secondary" href="#/a/zones">พื้นที่</a><a class="btn secondary" href="#/a/generate">สร้างตารางเวร</a>' +
+        '<a class="btn secondary" href="#/a/credits">เครดิต</a><a class="btn secondary" href="#/a/reports">รายงาน</a></div></section></div>'
+    };
+  });
+
+  /* ---------- A04 ตั้งค่าและสร้างตารางเวรอัตโนมัติ ---------- */
+  var WEEKDAYS = [['1', 'จ.'], ['2', 'อ.'], ['3', 'พ.'], ['4', 'พฤ.'], ['5', 'ศ.'], ['6', 'ส.'], ['0', 'อา.']];
+
+  /* สร้างตารางหมุนเวียน (ทำงานใน Browser เป็นตัวอย่าง ไม่เขียนข้อมูลที่ไหน)
+     daily  : ตัวชี้สมาชิกเดินต่อเนื่องทุกช่องของทุกวัน
+     weekly : สมาชิกชุดเดียวกันตลอดสัปดาห์ แล้วหมุนเมื่อขึ้นสัปดาห์ใหม่ */
+  App.generateSchedule = function (o) {
+    var rows = [], ptr = 0, slots = o.zones.length * o.perZone, n = o.members.length;
+    var startMon = App.addDays(o.start, -((o.start.getDay() + 6) % 7));
+    for (var dt = o.start; dt <= o.end; dt = App.addDays(dt, 1)) {
+      if (o.days.indexOf(String(dt.getDay())) < 0) continue;
+      var week = Math.floor(App.daysBetween(startMon, dt) / 7), slot = 0;
+      o.zones.forEach(function (z) {
+        for (var k = 0; k < o.perZone; k++) {
+          var idx = o.mode === 'weekly' ? (week * slots + slot) % n : ptr % n;
+          rows.push({ date: App.ymd(dt), zone: z, member: o.members[idx] });
+          ptr++; slot++;
+        }
+      });
+    }
+    return rows;
+  };
+
+  App.route('/a/generate', 'admin', function () {
+    var members = App.data.members.filter(function (m) { return m.role === 'Member' && m.status === 'ใช้งาน'; });
+    var zones = App.data.zones.filter(function (z) { return z.status === 'ใช้งาน'; });
+    var T = App.today();
+    var html = '<div class="stack-lg"><form id="gen-form" class="card" novalidate><h2>เงื่อนไขการสร้างตาราง</h2>' +
+      '<div class="grid cols-2">' + App.field({ name: 'start', label: 'วันที่เริ่ม', type: 'date', required: true, value: App.ymd(App.addDays(T, 1)) }) +
+      App.field({ name: 'end', label: 'วันที่สิ้นสุด', type: 'date', required: true, value: App.ymd(App.addDays(T, 14)) }) + '</div>' +
+      App.choiceGroup({ name: 'members', label: 'สมาชิกที่เข้าร่วม', type: 'checkbox', required: true,
+        items: members.map(function (m) { return { value: m.id, html: esc(m.name), checked: true }; }) }) +
+      App.choiceGroup({ name: 'zones', label: 'พื้นที่', type: 'checkbox', required: true,
+        items: zones.map(function (z, i) { return { value: z.id, html: esc(z.name) + ' · ' + esc(z.desc), checked: i < 2 }; }) }) +
+      App.field({ name: 'perZone', label: 'จำนวนคนต่อพื้นที่ต่อวัน', type: 'number', required: true, value: '1', attrs: 'min="1" max="10" inputmode="numeric"' }) +
+      App.field({ name: 'mode', label: 'รูปแบบหมุนเวียน', type: 'select', required: true, value: 'daily', options: [['daily', 'หมุนทุกวัน'], ['weekly', 'หมุนทุกสัปดาห์']] }) +
+      App.choiceGroup({ name: 'days', label: 'วันที่ทำเวร', type: 'checkbox', required: true, inline: true, hint: 'วันหยุดนักขัตฤกษ์ยังไม่รองรับ — ต้องกำหนดกติกากับเจ้าของระบบ',
+        items: WEEKDAYS.map(function (d) { return { value: d[0], html: d[1], checked: d[0] >= '1' && d[0] <= '5' }; }) }) +
+      '<button class="btn block" type="submit">สร้างตัวอย่างตาราง</button></form>' +
+      '<section id="gen-preview" aria-live="polite"></section></div>';
+
+    return {
+      title: 'สร้างตารางเวร', nav: 'generate', html: html,
+      mount: function (root) {
+        var form = root.querySelector('#gen-form'), prev = root.querySelector('#gen-preview'), last = null, lastValues = null;
+        form.addEventListener('input', function () { if (last) { last = null; prev.innerHTML = '<div class="notice warn">เงื่อนไขเปลี่ยนแล้ว กรุณากด “สร้างตัวอย่างตาราง” ใหม่ก่อนเผยแพร่</div>'; } });
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var r = App.validate(form, {
+            start: [V.required('กรุณาเลือกวันที่เริ่ม'), function (v) { return v && App.parseYmd(v) < T ? 'วันที่เริ่มต้องไม่เป็นวันที่ผ่านมาแล้ว' : null; }],
+            end: [V.required('กรุณาเลือกวันที่สิ้นสุด'), function (v, a) {
+              if (!v || !a.start) return null;
+              var diff = App.daysBetween(App.parseYmd(a.start), App.parseYmd(v));
+              return diff < 0 ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม' : diff > 61 ? 'ช่วงวันที่ยาวเกิน 62 วัน' : null;
+            }],
+            members: [V.required('กรุณาเลือกสมาชิกอย่างน้อย 1 คน')],
+            zones: [V.required('กรุณาเลือกพื้นที่อย่างน้อย 1 แห่ง')],
+            perZone: [V.intRange(1, 10, 'จำนวนคนต่อพื้นที่ต้องเป็นเลข 1–10'), function (v, a) {
+              var need = Number(v) * a.zones.length;
+              return a.members.length && need > a.members.length ? 'ต้องใช้ ' + need + ' คนต่อวัน แต่เลือกสมาชิกไว้ ' + a.members.length + ' คน' : null;
+            }],
+            mode: [V.required('กรุณาเลือกรูปแบบหมุนเวียน')],
+            days: [V.required('กรุณาเลือกวันทำเวรอย่างน้อย 1 วัน')]
+          });
+          if (!r.ok) { prev.innerHTML = ''; last = null; return; }
+          var v = r.values; lastValues = v;
+          var rows = App.generateSchedule({ start: App.parseYmd(v.start), end: App.parseYmd(v.end), members: v.members, zones: v.zones, perZone: Number(v.perZone), mode: v.mode, days: v.days });
+          if (!rows.length) {
+            prev.innerHTML = '<div class="form-alert" role="alert">ไม่มีวันทำเวรในช่วงที่เลือก — ลองเปลี่ยนช่วงวันที่หรือวันทำเวร</div>'; last = null; return;
+          }
+          last = rows;
+          var count = {}; rows.forEach(function (x) { count[x.member] = (count[x.member] || 0) + 1; });
+          prev.innerHTML = '<div class="card"><h2>ตัวอย่างผลลัพธ์ (' + rows.length + ' เวร)</h2>' +
+            '<div class="notice warn">นี่คือตัวอย่างเท่านั้น <strong>ยังไม่ได้เผยแพร่</strong>และไม่ได้บันทึกที่ใด</div>' +
+            '<p class="small"><strong>จำนวนเวรต่อคน:</strong> ' + v.members.map(function (id) { return esc(App.member(id).name) + ' ' + (count[id] || 0); }).join(' · ') + '</p>' +
+            '<table class="rtable"><thead><tr><th scope="col">วันที่</th><th scope="col">พื้นที่</th><th scope="col">สมาชิก</th></tr></thead><tbody>' +
+            rows.slice(0, 200).map(function (x) {
+              return '<tr><td data-label="วันที่">' + App.fmtDow(x.date) + ' ' + App.fmtDate(x.date) + '</td><td data-label="พื้นที่">' + esc(App.zone(x.zone).name) + '</td><td data-label="สมาชิก">' + esc(App.member(x.member).name) + '</td></tr>';
+            }).join('') + '</tbody></table>' + (rows.length > 200 ? '<p class="hint">แสดง 200 แถวแรก</p>' : '') +
+            '<div class="btn-group inline" style="margin-top:12px"><button type="button" class="btn secondary" data-action="gen-edit">แก้ไขเงื่อนไข</button>' +
+            '<button type="button" class="btn" data-action="gen-publish">ยืนยันเผยแพร่</button></div></div>';
+          prev.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          prev._rows = rows;
+        });
+        App.actions['gen-edit'] = function () { form.scrollIntoView({ behavior: 'smooth' }); form.querySelector('input').focus(); };
+        App.actions['gen-publish'] = function () {
+          if (!last) return;
+          App.confirm({
+            title: 'ยืนยันเผยแพร่ตาราง', confirmLabel: 'เผยแพร่',
+            body: '<p>เผยแพร่ตารางเวร ' + last.length + ' เวร ให้สมาชิกเห็นหรือไม่?</p>',
+            onConfirm: function () {
+              App.sendToServer({ endpoint: 'schedule-publish', what: 'เผยแพร่ตาราง',
+                fields: { start: lastValues.start, end: lastValues.end, members: lastValues.members, zones: lastValues.zones, perZone: lastValues.perZone, mode: lastValues.mode, days: lastValues.days },
+                rows: [['จำนวนเวร', last.length + ' เวร'], ['ช่วงวันที่', App.fmtDate(last[0].date) + ' – ' + App.fmtDate(last[last.length - 1].date)]] });
+            }
+          });
+        };
+      }
+    };
+  });
+
+  /* ---------- A05 ตรวจสอบหลักฐาน ---------- */
+  var rv = { tab: 'รอตรวจ', sel: null }, rvRoot = null;
+  function reviewList() {
+    var l = App.data.evidence.filter(function (e) { return e.status === rv.tab; });
+    if (!l.length) return App.empty('📭', 'ไม่มีรายการ');
+    return l.map(function (e) {
+      return '<button type="button" class="list-item" data-action="rv-pick" data-id="' + e.id + '" aria-current="' + (rv.sel === e.id) + '"><strong>' + esc(App.member(e.member).name) + '</strong> · ' + esc(App.zone(e.zone).name) +
+        '<br><span class="small muted">' + App.fmtDate(e.date) + ' · ส่งเมื่อ ' + e.sent + '</span></button>';
+    }).join('');
+  }
+  function reviewDetail() {
+    var e = App.byId(App.data.evidence, rv.sel);
+    if (!e) return '<div class="card">' + App.empty('👈', 'เลือกรายการเพื่อตรวจหลักฐาน') + '</div>';
+    var done = e.status !== 'รอตรวจ';
+    return '<div class="card"><h2>' + esc(App.member(e.member).name) + ' · ' + esc(App.zone(e.zone).name) + '</h2>' +
+      '<p>วันที่: ' + App.fmtDate(e.date) + ' · ส่งเมื่อ ' + e.sent + ' · ' + App.badge(e.status) + '</p>' +
+      '<div class="grid cols-2"><div class="placeholder-img">ภาพก่อน (ตัวอย่าง)</div><div class="placeholder-img">ภาพหลัง (ตัวอย่าง)</div></div>' +
+      '<p><button type="button" class="btn secondary small" data-action="rv-full">ดูภาพเต็ม</button></p>' +
+      (done ? '<p><strong>ผลการตรวจ:</strong> ' + esc(e.status) + (e.reason ? ' — ' + esc(e.reason) : '') + '</p>'
+        : '<form id="rv-form" novalidate>' +
+          App.choiceGroup({ name: 'result', label: 'ผลการตรวจ', type: 'radio', required: true, inline: true, items: [{ value: 'ผ่าน', html: 'ผ่าน' }, { value: 'ไม่ผ่าน', html: 'ไม่ผ่าน' }] }) +
+          App.field({ name: 'reason', label: 'เหตุผล/ข้อเสนอแนะ', type: 'textarea', hint: 'จำเป็นเมื่อเลือก “ไม่ผ่าน” (อย่างน้อย 5 ตัวอักษร)' }) +
+          '<button class="btn block" type="submit">บันทึกผลตรวจ</button><p class="hint">ผลตรวจจะเชื่อมกับการให้เครดิตตามกติกาที่ยังไม่กำหนด</p></form>') + '</div>';
+  }
+  function drawReview() {
+    rvRoot.querySelector('#rv-list').innerHTML = reviewList();
+    var det = rvRoot.querySelector('#rv-detail'); det.innerHTML = reviewDetail();
+    var f = det.querySelector('#rv-form');
+    if (f) f.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var r = App.validate(f, {
+        result: [V.required('กรุณาเลือกผลการตรวจ')],
+        reason: [function (v, a) { return a.result === 'ไม่ผ่าน' && String(v).trim().length < 5 ? 'กรุณาระบุเหตุผลที่ไม่ผ่าน (อย่างน้อย 5 ตัวอักษร)' : null; }, V.maxLen(300, 'เหตุผลยาวเกิน 300 ตัวอักษร')]
+      });
+      if (!r.ok) return;
+      var e = App.byId(App.data.evidence, rv.sel);
+      App.confirm({
+        title: 'ยืนยันผลตรวจ', confirmLabel: 'บันทึกผลตรวจ', body: '<p>ตัดสินว่า <strong>' + esc(r.values.result) + '</strong> สำหรับหลักฐานของ ' + esc(App.member(e.member).name) + ' ?</p>',
+        onConfirm: function () {
+          App.sendToServer({ endpoint: 'review', form: f, fields: { id: e.id, result: r.values.result, reason: r.values.reason }, what: 'บันทึกผลตรวจ',
+            rows: [['สมาชิก', App.member(e.member).name], ['ผลตรวจ', r.values.result], ['เหตุผล', r.values.reason.trim() || '–']] });
+        }
+      });
+    });
+  }
+  App.route('/a/review', 'admin', function () {
+    rv = { tab: 'รอตรวจ', sel: null };
+    return {
+      title: 'ตรวจหลักฐาน', nav: 'review',
+      html: '<div class="review-layout"><div>' + App.seg('rv-tab', [['รอตรวจ', 'รอตรวจ'], ['ผ่าน', 'ผ่าน'], ['ไม่ผ่าน', 'ไม่ผ่าน']], 'รอตรวจ') + '<div id="rv-list"></div></div><div id="rv-detail"></div></div>',
+      mount: function (root) { rvRoot = root; drawReview(); }
+    };
+  });
+  App.segHandlers['rv-tab'] = function (v) { rv.tab = v; rv.sel = null; drawReview(); };
+  App.actions['rv-pick'] = function (el) { rv.sel = el.getAttribute('data-id'); drawReview(); rvRoot.querySelector('#rv-detail').scrollIntoView({ block: 'nearest' }); };
+  App.actions['rv-full'] = function () {
+    App.modal({ title: 'ภาพเต็ม (ตัวอย่าง)', body: '<div class="placeholder-img" style="min-height:260px">พื้นที่แสดงภาพขนาดเต็ม<br>(ต้นแบบยังไม่มีภาพจริงจาก Backend)</div>' });
+  };
+
+  /* ---------- A08 รายงานภาพรวม ---------- */
+  App.route('/a/reports', 'admin', function () {
+    var zoneOpts = [['all', 'ทั้งหมด']].concat(App.data.report.byZone.map(function (z) { return [z.id, z.name]; }));
+    return {
+      title: 'รายงานภาพรวม', nav: 'reports',
+      html: '<div class="stack"><div class="notice info">ข้อมูลในหน้านี้เป็นตัวอย่าง — ตัวกรองพื้นที่ใช้งานได้ ส่วนช่วงวันที่ตรวจความถูกต้องของข้อมูลแต่ยังไม่เปลี่ยนตัวเลข (ยังไม่มี Backend)</div>' +
+        '<form id="rp-form" class="card" novalidate><div class="grid cols-2">' + App.field({ name: 'from', label: 'ตั้งแต่วันที่', type: 'date' }) + App.field({ name: 'to', label: 'ถึงวันที่', type: 'date' }) + '</div>' +
+        App.field({ name: 'zone', label: 'พื้นที่', type: 'select', options: zoneOpts, value: 'all' }) + '<button class="btn" type="submit">ดูรายงาน</button></form>' +
+        '<div id="rp-out"></div></div>',
+      mount: function (root) {
+        var form = root.querySelector('#rp-form'), out = root.querySelector('#rp-out');
+        function draw(zone) {
+          var zs = App.data.report.byZone.filter(function (z) { return zone === 'all' || z.id === zone; });
+          var done = 0, pending = 0, missed = 0;
+          zs.forEach(function (z) { done += z.done; pending += z.pending; missed += z.missed; });
+          var max = Math.max.apply(null, zs.map(function (z) { return z.done + z.pending + z.missed; }));
+          out.innerHTML = '<div class="grid cols-4"><div class="card stat"><span class="small muted">เวรทั้งหมด</span><span class="num">' + (done + pending + missed) + '</span></div>' +
+            '<div class="card stat"><span class="small muted">ทำสำเร็จ</span><span class="num">' + done + '</span></div><div class="card stat"><span class="small muted">รอตรวจ</span><span class="num">' + pending + '</span></div>' +
+            '<div class="card stat"><span class="small muted">ขาด/ไม่สำเร็จ</span><span class="num">' + missed + '</span></div></div>' +
+            '<div class="card" style="margin-top:12px"><h2>สรุปตามพื้นที่</h2>' + zs.map(function (z) {
+              return '<div class="bar-row"><span>' + esc(z.name) + '</span><div class="bar" role="img" aria-label="' + esc(z.name) + ' ทั้งหมด ' + (z.done + z.pending + z.missed) + ' เวร"><span style="width:' + Math.round((z.done + z.pending + z.missed) / max * 100) + '%"></span></div><span>' + (z.done + z.pending + z.missed) + '</span></div>' +
+                '<p class="small muted" style="margin:0 0 6px">สำเร็จ ' + z.done + ' · รอตรวจ ' + z.pending + ' · ขาด ' + z.missed + '</p>';
+            }).join('') + '</div>' +
+            '<div class="card" style="margin-top:12px"><h2>สรุปตามสมาชิก</h2><table class="rtable"><thead><tr><th scope="col">สมาชิก</th><th scope="col">ทำสำเร็จ</th><th scope="col">ขาดเวร</th></tr></thead><tbody>' +
+            App.data.report.byMember.map(function (m) { return '<tr><td data-label="สมาชิก">' + esc(m.name) + '</td><td data-label="ทำสำเร็จ">' + m.done + '</td><td data-label="ขาดเวร">' + m.missed + '</td></tr>'; }).join('') +
+            '</tbody></table><p class="hint">ตารางตามสมาชิกไม่เปลี่ยนตามตัวกรองพื้นที่ (ข้อมูลตัวอย่าง)</p></div>' +
+            '<p style="margin-top:12px"><button class="btn secondary" type="button" disabled>ส่งออกข้อมูล (ข้อเสนอเพิ่มเติม — ยังไม่เปิดใช้)</button></p>';
+        }
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var r = App.validate(form, { to: [function (v, a) { return a.from && v && v < a.from ? 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม' : null; }], from: [], zone: [] });
+          if (!r.ok) return;
+          /* ให้ PHP ตรวจตัวกรองก่อน ผ่านแล้วจึงวาดรายงาน (ถ้าไม่มี PHP ก็วาดเหมือนเดิม) */
+          var go = function () { draw(r.values.zone); };
+          App.sendToServer({ endpoint: 'report-filter', form: form, silent: true, what: 'กรองรายงาน', onOk: go, offline: go,
+            fields: { from: r.values.from, to: r.values.to, zone: r.values.zone } });
+        });
+        draw('all');
+      }
+    };
+  });
+})();
+
+</script>
+  <script>
+/* views-admin-manage.js — Admin: A02 สมาชิก, A03 พื้นที่, A06 เครดิตและบทลงโทษ, A07 อนุมัติแลกรางวัล
+   ปุ่มยืนยันทุกจุดจบที่ App.demoResult — ไม่มีการเปลี่ยนข้อมูลจำลอง */
+(function () {
+  'use strict';
+  var App = window.App, esc = App.esc, V = App.V;
+  var fid = 0;
+
+  /* modal ที่มีฟอร์ม + validation ในตัว: กด Enter หรือกดปุ่มก็ตรวจชุดเดียวกัน */
+  function formModal(o) {
+    var id = 'fm-' + (++fid);
+    function submit(form, close) {
+      var r = App.validate(form, o.rules);
+      if (!r.ok) return;
+      close();
+      o.onValid(r.values);
+    }
+    return App.modal({
+      title: o.title, body: '<form id="' + id + '" novalidate>' + o.body + '</form>',
+      actions: [{ label: 'ยกเลิก', cls: 'secondary' }, { label: o.submitLabel || 'ตรวจสอบข้อมูล', onClick: function (close) { submit(document.getElementById(id), close); } }],
+      onOpen: function (box, close) { box.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); submit(e.target, close); }); }
+    });
+  }
+
+  /* ---------- A02 จัดการสมาชิก ---------- */
+  var mf = { q: '', status: 'all' };
+  function memberList() {
+    var l = App.data.members.filter(function (m) {
+      return (mf.status === 'all' || m.status === mf.status) && (m.name.indexOf(mf.q.trim()) >= 0 || m.username.indexOf(mf.q.trim().toLowerCase()) >= 0);
+    });
+    if (!l.length) return App.empty('🔍', 'ไม่พบสมาชิก');
+    return '<div class="grid auto">' + l.map(function (m) {
+      return '<div class="card"><div class="row between"><strong>' + esc(m.name) + '</strong>' + App.badge(m.status) + '</div><div class="small muted">' + esc(m.role) + ' · ' + esc(m.username) + '</div>' +
+        '<div class="btn-group inline" style="margin-top:8px"><button class="btn secondary small" type="button" data-action="mem-edit" data-id="' + m.id + '">แก้ไข</button>' +
+        '<button class="btn secondary small" type="button" data-action="mem-view" data-id="' + m.id + '">ดูข้อมูล</button></div></div>';
+    }).join('') + '</div>';
+  }
+  App.route('/a/members', 'admin', function () {
+    mf = { q: '', status: 'all' };
+    return {
+      title: 'จัดการสมาชิก', nav: 'members',
+      html: '<div class="stack"><div class="row"><div class="grow"><label class="visually-hidden" for="mem-q">ค้นหาชื่อสมาชิก</label><input id="mem-q" type="search" placeholder="ค้นหาชื่อสมาชิก..."></div>' +
+        '<button class="btn" type="button" data-action="mem-add">＋ เพิ่มสมาชิก</button></div>' +
+        App.seg('mem-st', [['all', 'ทั้งหมด'], ['ใช้งาน', 'ใช้งาน'], ['ปิดใช้งาน', 'ปิดใช้งาน']], 'all') + '<div id="mem-list">' + memberList() + '</div></div>',
+      mount: function (root) { root.querySelector('#mem-q').addEventListener('input', function (e) { mf.q = e.target.value; root.querySelector('#mem-list').innerHTML = memberList(); }); }
+    };
+  });
+  App.segHandlers['mem-st'] = function (v) { mf.status = v; document.getElementById('mem-list').innerHTML = memberList(); };
+  App.actions['mem-view'] = function (el) {
+    var m = App.member(el.getAttribute('data-id'));
+    App.modal({ title: 'ข้อมูลสมาชิก', body: '<dl class="kv"><dt>ชื่อ</dt><dd>' + esc(m.name) + '</dd><dt>ชื่อผู้ใช้</dt><dd>' + esc(m.username) + '</dd><dt>อีเมล</dt><dd>' + (esc(m.email) || '–') + '</dd><dt>บทบาท</dt><dd>' + esc(m.role) + '</dd><dt>สถานะ</dt><dd>' + App.badge(m.status) + '</dd></dl>' });
+  };
+  function memberForm(m) {
+    var isEdit = !!m; m = m || { name: '', username: '', email: '', role: 'Member', status: 'ใช้งาน' };
+    formModal({
+      title: isEdit ? 'แก้ไขสมาชิก' : 'เพิ่มสมาชิก',
+      body: App.field({ name: 'name', label: 'ชื่อ-นามสกุล', required: true, value: m.name }) +
+        App.field({ name: 'username', label: 'ชื่อผู้ใช้', required: true, value: m.username, hint: '4–20 ตัว ใช้ a-z, 0-9, . _ -', attrs: 'autocapitalize="none"' }) +
+        App.field({ name: 'email', label: 'อีเมล (ไม่บังคับ)', type: 'email', value: m.email }) +
+        App.field({ name: 'role', label: 'บทบาท', type: 'select', required: true, value: m.role, options: [['Member', 'Member'], ['Admin', 'Admin']] }) +
+        App.field({ name: 'status', label: 'สถานะ', type: 'select', required: true, value: m.status, options: [['ใช้งาน', 'ใช้งาน'], ['ปิดใช้งาน', 'ปิดใช้งาน']] }),
+      rules: {
+        name: [V.required('กรุณากรอกชื่อ-นามสกุล'), V.minLen(2, 'ชื่อสั้นเกินไป'), V.maxLen(60, 'ชื่อยาวเกิน 60 ตัวอักษร')],
+        username: [V.required('กรุณากรอกชื่อผู้ใช้'), V.pattern(/^[A-Za-z0-9._-]{4,20}$/, 'ชื่อผู้ใช้ต้องมี 4–20 ตัว (a-z, 0-9, . _ -)'),
+          function (v) { return App.data.members.some(function (x) { return x.username === String(v).trim().toLowerCase() && (!isEdit || x.id !== m.id); }) ? 'ชื่อผู้ใช้นี้มีอยู่แล้ว' : null; }],
+        email: [V.pattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'รูปแบบอีเมลไม่ถูกต้อง')],
+        role: [V.required('กรุณาเลือกบทบาท')], status: [V.required('กรุณาเลือกสถานะ')]
+      },
+      onValid: function (v) {
+        var rows = [['ชื่อ', v.name.trim()], ['ชื่อผู้ใช้', v.username.trim()], ['บทบาท', v.role], ['สถานะ', v.status]];
+        var what = isEdit ? 'แก้ไขข้อมูลสมาชิก' : 'เพิ่มสมาชิก';
+        var send = function () {
+          App.sendToServer({ endpoint: 'member', what: what, rows: rows,
+            fields: { mode: isEdit ? 'edit' : 'add', id: isEdit ? m.id : '', name: v.name, username: v.username, email: v.email, role: v.role, status: v.status } });
+        };
+        if (isEdit && m.status === 'ใช้งาน' && v.status === 'ปิดใช้งาน') {
+          App.confirm({ title: 'ยืนยันปิดใช้งานบัญชี', confirmLabel: 'ปิดใช้งาน', danger: true,
+            body: '<p>ปิดใช้งานบัญชี ' + esc(m.name) + '</p><p class="small muted">ประวัติการทำเวรและเครดิตย้อนหลังต้องไม่ถูกลบ (Design ข้อ 6.2)</p>',
+            onConfirm: send });
+        } else { send(); }
+      }
+    });
+  }
+  App.actions['mem-add'] = function () { memberForm(null); };
+  App.actions['mem-edit'] = function (el) { memberForm(App.member(el.getAttribute('data-id'))); };
+
+  /* ---------- A03 จัดการพื้นที่ ---------- */
+  var zq = '';
+  function zoneList() {
+    var l = App.data.zones.filter(function (z) { return z.name.indexOf(zq.trim()) >= 0 || z.desc.indexOf(zq.trim()) >= 0; });
+    if (!l.length) return App.empty('🔍', 'ไม่พบพื้นที่');
+    return '<div class="grid auto">' + l.map(function (z) {
+      return '<div class="card"><div class="row between"><strong>' + esc(z.name) + '</strong>' + App.badge(z.status) + '</div><div>รายละเอียด: ' + esc(z.desc) + '</div>' +
+        '<button class="btn secondary small" style="margin-top:8px" type="button" data-action="zone-edit" data-id="' + z.id + '">แก้ไข</button></div>';
+    }).join('') + '</div>';
+  }
+  App.route('/a/zones', 'admin', function () {
+    zq = '';
+    return {
+      title: 'จัดการพื้นที่', nav: 'zones',
+      html: '<div class="stack"><div class="row"><div class="grow"><label class="visually-hidden" for="zq">ค้นหาพื้นที่</label><input id="zq" type="search" placeholder="ค้นหาพื้นที่..."></div>' +
+        '<button class="btn" type="button" data-action="zone-add">＋ เพิ่มพื้นที่</button></div><div id="zone-list">' + zoneList() + '</div></div>',
+      mount: function (root) { root.querySelector('#zq').addEventListener('input', function (e) { zq = e.target.value; root.querySelector('#zone-list').innerHTML = zoneList(); }); }
+    };
+  });
+  function zoneForm(z) {
+    var isEdit = !!z; z = z || { name: '', desc: '', status: 'ใช้งาน', inSchedule: false };
+    formModal({
+      title: isEdit ? 'แก้ไขพื้นที่' : 'เพิ่มพื้นที่',
+      body: App.field({ name: 'name', label: 'ชื่อพื้นที่', required: true, value: z.name }) +
+        App.field({ name: 'desc', label: 'รายละเอียด', type: 'textarea', value: z.desc, hint: 'ไม่เกิน 100 ตัวอักษร' }) +
+        App.field({ name: 'status', label: 'สถานะ', type: 'select', required: true, value: z.status, options: [['ใช้งาน', 'ใช้งาน'], ['ปิดใช้งาน', 'ปิดใช้งาน']] }),
+      rules: {
+        name: [V.required('กรุณากรอกชื่อพื้นที่'), V.maxLen(30, 'ชื่อพื้นที่ยาวเกิน 30 ตัวอักษร'),
+          function (v) { return App.data.zones.some(function (x) { return x.name === String(v).trim() && (!isEdit || x.id !== z.id); }) ? 'มีพื้นที่ชื่อนี้อยู่แล้ว' : null; }],
+        desc: [V.maxLen(100, 'รายละเอียดยาวเกิน 100 ตัวอักษร')], status: [V.required('กรุณาเลือกสถานะ')]
+      },
+      onValid: function (v) {
+        var rows = [['ชื่อพื้นที่', v.name.trim()], ['รายละเอียด', v.desc.trim() || '–'], ['สถานะ', v.status]], what = isEdit ? 'แก้ไขพื้นที่' : 'เพิ่มพื้นที่';
+        var send = function () {
+          App.sendToServer({ endpoint: 'zone', what: what, rows: rows, fields: { mode: isEdit ? 'edit' : 'add', id: isEdit ? z.id : '', name: v.name, desc: v.desc, status: v.status } });
+        };
+        if (isEdit && z.status === 'ใช้งาน' && v.status === 'ปิดใช้งาน' && z.inSchedule) {
+          App.confirm({ title: 'พื้นที่นี้ถูกใช้ในตารางเวร', confirmLabel: 'ยืนยันปิดใช้งาน', danger: true,
+            body: '<p>พื้นที่ ' + esc(z.name) + ' ยังถูกใช้อยู่ในตารางเวร การปิดใช้งานอาจกระทบเวรที่กำหนดไว้ ต้องการดำเนินการต่อหรือไม่?</p>',
+            onConfirm: send });
+        } else { send(); }
+      }
+    });
+  }
+  App.actions['zone-add'] = function () { zoneForm(null); };
+  App.actions['zone-edit'] = function (el) { zoneForm(App.zone(el.getAttribute('data-id'))); };
+
+  /* ---------- A06 จัดการเครดิตและบทลงโทษ ---------- */
+  var BAL = { m1: null, m2: 120, m3: 95, m4: 140, m5: 10 };           // ยอดตัวอย่างของแต่ละคน (m1 คำนวณจากประวัติ)
+  function balOf(id) { return id === 'm1' ? App.balance() : BAL[id]; }
+  App.route('/a/credits', 'admin', function () {
+    var mem = App.data.members.filter(function (m) { return m.role === 'Member'; });
+    return {
+      title: 'เครดิตและบทลงโทษ', nav: 'credits',
+      html: '<div class="stack-lg"><section class="card"><h2>เครดิตรายสมาชิก</h2><table class="rtable"><thead><tr><th scope="col">สมาชิก</th><th scope="col">เครดิต</th><th scope="col"><span class="visually-hidden">การกระทำ</span></th></tr></thead><tbody>' +
+        mem.map(function (m) { return '<tr><td data-label="สมาชิก">' + esc(m.name) + '</td><td data-label="เครดิต">' + balOf(m.id) + '</td><td><button class="btn secondary small" type="button" data-action="cr-hist" data-id="' + m.id + '">ดูประวัติ</button></td></tr>'; }).join('') + '</tbody></table></section>' +
+        '<form id="cr-form" class="card" novalidate><h2>ปรับเครดิต</h2>' +
+        App.field({ name: 'member', label: 'สมาชิก', type: 'select', required: true, value: '', options: [['', '— เลือกสมาชิก —']].concat(mem.map(function (m) { return [m.id, m.name + ' (' + balOf(m.id) + ' แต้ม)']; })) }) +
+        App.choiceGroup({ name: 'type', label: 'ประเภท', type: 'radio', required: true, inline: true, items: [{ value: 'add', html: 'เพิ่ม' }, { value: 'sub', html: 'หัก' }] }) +
+        App.field({ name: 'amount', label: 'จำนวน (แต้ม)', type: 'number', required: true, attrs: 'min="1" max="500" inputmode="numeric"', hint: '1–500' }) +
+        App.field({ name: 'reason', label: 'เหตุผล', type: 'textarea', required: true, hint: 'อย่างน้อย 5 ตัวอักษร — การหักคะแนนต้องมีเหตุผลและอ้างอิงได้' }) +
+        App.field({ name: 'duty', label: 'อ้างอิงเวร (ถ้ามี)', type: 'select', value: '', options: [['', 'ไม่ระบุ']] }) +
+        '<button class="btn block" type="submit">ตรวจสอบและยืนยัน</button><p class="hint">นโยบายการหักคะแนนและการอุทธรณ์ยังไม่ได้กำหนด — ไม่ควรหักอัตโนมัติโดยไม่มีเกณฑ์ประกาศ</p></form></div>',
+      mount: function (root) {
+        var form = root.querySelector('#cr-form'), dutySel = form.querySelector('[name="duty"]');
+        form.querySelector('[name="member"]').addEventListener('change', function (e) {
+          var ds = App.data.duties.filter(function (d) { return d.member === e.target.value; });
+          dutySel.innerHTML = '<option value="">ไม่ระบุ</option>' + ds.map(function (d) { return '<option value="' + d.id + '">' + esc(App.fmtDate(d.date) + ' · ' + App.zone(d.zone).name + ' (' + d.status + ')') + '</option>'; }).join('');
+        });
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var r = App.validate(form, {
+            member: [V.required('กรุณาเลือกสมาชิก')], type: [V.required('กรุณาเลือกประเภท')],
+            amount: [V.intRange(1, 500, 'จำนวนต้องเป็นเลขจำนวนเต็ม 1–500'), function (v, a) { return a.type === 'sub' && a.member && Number(v) > balOf(a.member) ? 'หักได้ไม่เกินเครดิตคงเหลือ (' + balOf(a.member) + ' แต้ม)' : null; }],
+            reason: [V.required('กรุณาระบุเหตุผล'), V.minLen(5, 'เหตุผลสั้นเกินไป (อย่างน้อย 5 ตัวอักษร)'), V.maxLen(300, 'เหตุผลยาวเกิน 300 ตัวอักษร')], duty: []
+          });
+          if (!r.ok) return;
+          var v = r.values, m = App.member(v.member), amt = Number(v.amount), after = balOf(v.member) + (v.type === 'add' ? amt : -amt);
+          App.confirm({
+            title: 'ยืนยันการปรับเครดิต', confirmLabel: 'ยืนยัน', danger: v.type === 'sub',
+            body: '<dl class="kv"><dt>สมาชิก</dt><dd>' + esc(m.name) + '</dd><dt>รายการ</dt><dd>' + (v.type === 'add' ? 'เพิ่ม ' : 'หัก ') + amt + ' แต้ม</dd><dt>ยอดก่อน → หลัง</dt><dd>' + balOf(v.member) + ' → ' + after + '</dd><dt>เหตุผล</dt><dd>' + esc(v.reason.trim()) + '</dd></dl>',
+            onConfirm: function () {
+              App.sendToServer({ endpoint: 'credit-adjust', form: form, what: 'ปรับเครดิต',
+                fields: { member: v.member, type: v.type, amount: v.amount, reason: v.reason, duty: v.duty },
+                rows: [['สมาชิก', m.name], ['รายการ', (v.type === 'add' ? '+' : '-') + amt + ' แต้ม'], ['เหตุผล', v.reason.trim()], ['ผู้ดำเนินการ (ที่จะบันทึกเมื่อมี Backend)', 'ผู้ดูแลระบบ']] });
+            }
+          });
+        });
+      }
+    };
+  });
+  App.actions['cr-hist'] = function (el) {
+    var id = el.getAttribute('data-id'), m = App.member(id);
+    var body = id === 'm1'
+      ? App.data.credits.map(function (c) { return '<div class="tx"><span class="amt ' + (c.amount > 0 ? 'plus' : 'minus') + '">' + (c.amount > 0 ? '+' : '') + c.amount + '</span><div>' + esc(c.reason) + '<div class="small muted">' + App.fmtDate(c.date) + '</div></div></div>'; }).join('')
+      : App.empty('📭', 'ข้อมูลตัวอย่างไม่มีประวัติของสมาชิกคนนี้');
+    App.modal({ title: 'ประวัติเครดิต: ' + m.name, body: body });
+  };
+
+  /* ---------- A07 อนุมัติคำขอแลกรางวัล / รายการของรางวัล ---------- */
+  var ar = { view: 'req', st: 'รออนุมัติ' };
+  function redeemBody() {
+    if (ar.view === 'items') {
+      return '<div class="grid auto">' + App.data.rewards.map(function (r) {
+        return '<div class="card reward"><div class="thumb" aria-hidden="true">' + r.icon + '</div><div><strong>' + esc(r.name) + '</strong><div>' + r.cost + ' เครดิต · ' + esc(r.cat) + '</div><div class="small ' + (r.stock ? 'muted' : '') + '">' + (r.stock ? 'คงเหลือ ' + r.stock + ' ชิ้น (ตัวอย่าง)' : 'หมดสต็อก') + '</div></div></div>';
+      }).join('') + '</div><p class="hint">การเพิ่ม/แก้ไขของรางวัลและการควบคุมสต็อกยังไม่อยู่ใน Requirements — ต้องตกลงก่อน</p>';
+    }
+    var l = App.data.redeems.filter(function (r) { return r.status === ar.st; });
+    var seg = App.seg('ar-st', [['รออนุมัติ', 'รออนุมัติ'], ['อนุมัติ', 'อนุมัติ'], ['ไม่อนุมัติ', 'ไม่อนุมัติ']], ar.st);
+    if (!l.length) return seg + App.empty('📭', 'ไม่มีรายการ');
+    return seg + '<div class="grid auto">' + l.map(function (x) {
+      var m = App.member(x.member), r = App.reward(x.reward);
+      return '<div class="card"><div class="row between"><strong>' + esc(m.name) + '</strong>' + App.badge(x.status) + '</div>' +
+        '<dl class="kv" style="margin-top:6px"><dt>รางวัล</dt><dd>' + esc(r.name) + '</dd><dt>เครดิตที่ใช้</dt><dd>' + x.cost + '</dd><dt>คงเหลือก่อน</dt><dd>' + x.balance + '</dd><dt>วันที่ขอ</dt><dd>' + App.fmtDate(x.date) + '</dd></dl>' +
+        (x.status === 'รออนุมัติ' ? '<div class="btn-group inline" style="margin-top:8px"><button class="btn" type="button" data-action="rd-ok" data-id="' + x.id + '">อนุมัติ</button><button class="btn danger secondary" type="button" data-action="rd-no" data-id="' + x.id + '">ไม่อนุมัติ</button></div>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  function drawRedeem() { document.getElementById('ar-body').innerHTML = redeemBody(); }
+  App.route('/a/rewards', 'admin', function () {
+    ar = { view: 'req', st: 'รออนุมัติ' };
+    return { title: 'จัดการของรางวัล', nav: 'rewards',
+      html: '<div class="stack">' + App.seg('ar-view', [['req', 'คำขอแลกรางวัล'], ['items', 'รายการของรางวัล']], 'req') + '<div id="ar-body">' + redeemBody() + '</div></div>' };
+  });
+  App.segHandlers['ar-view'] = function (v) { ar.view = v; drawRedeem(); };
+  App.segHandlers['ar-st'] = function (v) { ar.st = v; drawRedeem(); };
+  App.actions['rd-ok'] = function (el) {
+    var x = App.byId(App.data.redeems, el.getAttribute('data-id')), m = App.member(x.member), r = App.reward(x.reward);
+    App.confirm({ title: 'ยืนยันอนุมัติ', confirmLabel: 'อนุมัติ', body: '<p>อนุมัติให้ ' + esc(m.name) + ' แลก “' + esc(r.name) + '” (' + x.cost + ' เครดิต) หรือไม่?</p>',
+      onConfirm: function () { App.sendToServer({ endpoint: 'redeem-decision', fields: { id: x.id, decision: 'approve' }, what: 'อนุมัติคำขอ', rows: [['สมาชิก', m.name], ['รางวัล', r.name], ['เครดิตที่ใช้', x.cost + ' แต้ม']] }); } });
+  };
+  App.actions['rd-no'] = function (el) {
+    var x = App.byId(App.data.redeems, el.getAttribute('data-id')), m = App.member(x.member), r = App.reward(x.reward);
+    formModal({
+      title: 'ไม่อนุมัติคำขอแลกรางวัล', submitLabel: 'ยืนยันไม่อนุมัติ',
+      body: '<p>คำขอของ ' + esc(m.name) + ': ' + esc(r.name) + '</p>' + App.field({ name: 'reason', label: 'เหตุผลที่ไม่อนุมัติ', type: 'textarea', required: true, hint: '3–200 ตัวอักษร — จะแจ้งให้สมาชิกทราบ' }),
+      rules: { reason: [V.required('กรุณาระบุเหตุผล'), V.minLen(3, 'เหตุผลสั้นเกินไป (อย่างน้อย 3 ตัวอักษร)'), V.maxLen(200, 'เหตุผลยาวเกิน 200 ตัวอักษร')] },
+      onValid: function (v) { App.sendToServer({ endpoint: 'redeem-decision', fields: { id: x.id, decision: 'reject', reason: v.reason }, what: 'ปฏิเสธคำขอ', rows: [['สมาชิก', m.name], ['รางวัล', r.name], ['เหตุผล', v.reason.trim()]] }); }
+    });
+  };
+})();
+
+</script>
+  <script>
+/* app.js — จุดเริ่มต้น: ตัวกรองแบบ segmented control (data-seg) ใช้ร่วมกันทุกหน้า แล้วเริ่ม router */
+(function () {
+  'use strict';
+  var App = window.App;
+
+  /* ตัวฟังคลิกของ segmented control (handler ลงทะเบียนไว้ใน App.segHandlers ที่ utils.js) */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-seg]');
+    if (!b) return;
+    var name = b.getAttribute('data-seg');
+    // อัปเดตสถานะปุ่มที่ถูกเลือก (aria-pressed) แล้วค่อยเรียก handler ของหน้านั้น
+    document.querySelectorAll('[data-seg="' + name + '"]').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+    var h = App.segHandlers[name];
+    if (h) h(b.getAttribute('data-value'));
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!location.hash) location.hash = App.session.role ? (App.session.role === 'admin' ? '#/a/home' : '#/m/home') : '#/login';
+    App.render();
+  });
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# ห้ามเปิดไฟล์ในโฟลเดอร์ lib ตรงจากเบราว์เซอร์ (ให้ handler เรียกใช้ผ่าน require เท่านั้น)
+# ใช้ได้กับ Apache 2.4 ที่มากับ XAMPP
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
